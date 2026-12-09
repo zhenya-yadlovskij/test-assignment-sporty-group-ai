@@ -1,6 +1,6 @@
 ## Context
 
-The repository currently contains planning artifacts but no betting application. The proposal and capability specifications define a REST backend with mock F1 data, seeded users, quoted odds, single bets, and outcome settlement. The mock F1 service will run independently and communicate with the backend over HTTP. No existing ADRs were found.
+The repository currently contains planning artifacts but no betting application. The proposal and capability specifications define a REST backend with mock F1 data, seeded users, quoted odds, single bets, and outcome settlement. A monorepository will contain the backend and independently runnable mock F1 service, which communicate over HTTP.
 
 ## Goals / Non-Goals
 
@@ -12,6 +12,7 @@ The repository currently contains planning artifacts but no betting application.
 **Non-Goals:**
 - Integrate a real F1 provider, implement registration, deposits, withdrawals, or a frontend.
 - Add authentication or production-grade authorization in this assignment; caller-provided user IDs are trusted.
+- Run Strapi or implement unrelated CMS features or full Strapi API compatibility.
 
 ## Decisions
 
@@ -40,9 +41,13 @@ Use Java with Spring Boot for the backend and the independently runnable mock se
 
 Use a backend F1 client interface with an HTTP adapter to the mock service. The adapter translates service responses into backend domain data, so a future provider adapter can be introduced without changing betting rules. Mock availability is required for discovery and first-time outcome validation; failures are reported as upstream-service errors rather than fabricated data.
 
+Organize the repository with separate service directories and a root build and local-development entry point. Both services must be independently startable and configurable; the backend's mock-service URL is configuration, not an in-process dependency. PostgreSQL remains owned by the betting backend.
+
 ### HTTP operations and quoted odds
 
-Provide `GET /events` with optional session type, year, and country filters, `POST /bets`, and `POST /events/{eventId}/outcome`. The outcome body supplies the winning driver ID; bet requests supply user, event, driver, stake, and quote ID. Return stable machine-readable errors for invalid input, missing resources, conflicting outcomes, insufficient funds, and upstream failures. Exact error codes and response fields are implementation-level API contract work.
+Provide `GET /api/events` with optional session type, year, and country filters, `POST /api/bets`, and `POST /api/events/{eventId}/outcome`. The outcome body supplies the winning driver ID; bet requests supply user, event, driver, stake, and quote ID. The mock exposes a session collection and lookup under `/api`; the initial design assumes its driver number is the driver identifier used by both services.
+
+Both services follow only the agreed subset of [Strapi 5 REST conventions](https://docs.strapi.io/cms/api/rest): flattened `data` and `meta` success envelopes, `data: null` and an `error` object containing `status`, `name`, `message`, and `details` on errors, and page-based collection pagination with `pagination[page]`, `pagination[pageSize]`, and `meta.pagination`. Optional event filters use `filters[sessionType][$eq]`, `filters[year][$eq]`, and `filters[country][$eq]`, combined with AND. Page defaults are 1 and 25. Request bodies for custom actions use a `data` object. Document supported parameters and reject unsupported ones rather than claiming full compatibility. The backend adapter must consume all mock pages necessary to preserve filtering and pagination correctness. Default inclusion of driver markets is an explicit application contract, not Strapi relation population.
 
 Each listing generates independent random integer odds in the inclusive range 2–4 and persists a **market quote** binding its identifier to the event, driver, and odds. A quote may be reused until its event is settled; each accepted **single bet** snapshots its quoted odds. Listing a settled event can still return a market and quote identifiers, but those quotes cannot be used to place bets. Persisting offers rather than trusting client-supplied odds avoids tampering and preserves previously shown offers; a stateless signed quote is an alternative but adds signing and key-management complexity.
 
@@ -77,4 +82,4 @@ Use UTC instants and an injectable clock to decide whether the mock event has fi
 ## Open Questions
 
 - Exact supported Java, Spring Boot, and PostgreSQL versions and local deployment packaging remain to be selected during implementation.
-- The mock's specific fixture set and exact API error and response schemas need to be documented during implementation.
+- The mock's specific fixture set and maximum permitted page size need to be documented during implementation.

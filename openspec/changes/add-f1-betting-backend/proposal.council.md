@@ -15,3 +15,10 @@ The draft proposed session discovery, single-bet placement, and outcome settleme
 
 ## Remaining Risks
 - Concurrent betting and settlement must not cause overspending, duplicate payouts, or acceptance after settlement.
+
+## Subsequent Review: Monorepository and REST Conventions
+
+- Author: Proposed separate capabilities for the monorepository runtime and the Strapi-inspired REST contract, preserving the betting behavior.
+- Reviewer: Requested explicit optional filters, preserved quote validity, clear settlement ownership, and a bounded compatibility scope.
+- Accepted: Specify optional filters and a limited Strapi 5 subset; retain backend ownership and existing settlement and quote guarantees in the design and specifications.
+- Deferred: Confirm the assumption that driver identifiers and displayed numbers are the same; full Strapi compatibility and CMS functionality are not required.
