@@ -1,4 +1,5 @@
 schema: intent-driven
+stack: javascript
 
 context: |
   Tech stack: Java, TypeScript, React
