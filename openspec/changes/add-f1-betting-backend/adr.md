@@ -5,7 +5,7 @@
 
 ## Review Summary
 
-ADR review completed for this change.
+ADR review completed for this change, including the subsequent REST contract addition.
 
 ## In-Force ADRs Reviewed
 
@@ -16,3 +16,4 @@ ADR review completed for this change.
 - `adr/0001-independent-f1-data-service.md` — independent F1 data service boundary.
 - `adr/0002-postgresql-betting-persistence.md` — PostgreSQL betting persistence.
 - `adr/0003-transactional-bet-settlement.md` — transactional betting and settlement.
+- `adr/0004-strapi-inspired-rest-contract.md` — agreed REST convention subset for both services.
