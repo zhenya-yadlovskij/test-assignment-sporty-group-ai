@@ -86,6 +86,65 @@ Given('dedicated smoke-test data is available', { timeout: 30_000 }, async funct
   this.smokeTestData = { userId, eventId, driverId, balanceBeforeCents };
 });
 
+When('a developer runs the smoke-test script', { timeout: 125_000 }, async function () {
+  const configuration = this.smokeTestConfiguration;
+  const data = this.smokeTestData;
+  assert.ok(configuration && data,
+    'The smoke-test Given steps must establish configuration and dedicated data');
+  assert.equal(configuration.database.database, expectedSmokeDatabase,
+    `The smoke-test script may connect only to ${expectedSmokeDatabase}`);
+
+  const scriptPath = path.join(root, 'scripts/smoke-test.sh');
+  const timeoutMs = 120_000;
+  const environment = {
+    ...process.env,
+    SMOKE_BACKEND_URL: configuration.backendUrl,
+    SMOKE_MOCK_F1_URL: configuration.mockUrl,
+    SMOKE_DATABASE_URL: `jdbc:postgresql://${configuration.database.host}:${configuration.database.port}/${configuration.database.database}`,
+    SMOKE_DATABASE_NAME: expectedSmokeDatabase,
+    SMOKE_DATABASE_USER: configuration.database.user,
+    SMOKE_DATABASE_PASSWORD: configuration.database.password,
+    SMOKE_USER_ID: String(data.userId),
+    SMOKE_EVENT_ID: String(data.eventId),
+    SMOKE_DRIVER_ID: String(data.driverId),
+    SMOKE_STAKE: '1.00',
+  };
+  const result = {
+    scriptPath,
+    timeoutMs,
+    startedAt: Date.now(),
+    exitCode: null,
+    stdout: '',
+    stderr: '',
+    spawnError: null,
+    signal: null,
+    timedOut: false,
+  };
+
+  try {
+    const execution = await execFileAsync(scriptPath, [], {
+      cwd: root,
+      encoding: 'utf8',
+      timeout: timeoutMs,
+      maxBuffer: 20 * 1024 * 1024,
+      env: environment,
+    });
+    result.exitCode = 0;
+    result.stdout = execution.stdout;
+    result.stderr = execution.stderr;
+  } catch (error) {
+    result.exitCode = Number.isInteger(error.code) ? error.code : null;
+    result.stdout = error.stdout ?? '';
+    result.stderr = error.stderr ?? '';
+    result.signal = error.signal ?? null;
+    result.timedOut = Boolean(error.killed) || error.code === 'ETIMEDOUT';
+    if (error.pid === undefined) {
+      result.spawnError = { code: error.code ?? null, message: error.message };
+    }
+  }
+  this.smokeTestScriptResult = result;
+});
+
 Given('at least one test fails', async function () {
   for (let attempt = 0; attempt < 5; attempt += 1) {
     const token = randomUUID().replaceAll('-', '');
