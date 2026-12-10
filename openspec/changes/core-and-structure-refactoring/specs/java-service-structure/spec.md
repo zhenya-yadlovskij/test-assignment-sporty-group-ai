@@ -5,11 +5,11 @@
 ### Requirement: Layered Java services
 Both Java services SHALL organize handwritten production code into packages by architectural responsibility, including services, repositories, utilities, entities, and DTOs where applicable. Java tests SHALL mirror the corresponding production package structure.
 
-#### Scenario: Locate a service and its tests
+#### Scenario: Locate tested controllers in both Java services
 ```gherkin
-Given a Java service has a test for a production class
-When a developer locates the class and its test
-Then the test package mirrors the production class package
+Given both Java services have a collection controller with a test
+When a developer locates each controller and its test
+Then each controller and test are in the matching controllers package
 ```
 
 ### Requirement: Java 25 baseline
