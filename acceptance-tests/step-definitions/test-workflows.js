@@ -7,7 +7,7 @@ import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { load } from 'cheerio';
-import { inspectDatabase } from '../support/database.js';
+import { inspectDatabase, readSettlementState } from '../support/database.js';
 import { BettingBackend } from '../support/pages/betting-backend.js';
 import { MockF1Service } from '../support/pages/mock-f1-service.js';
 
@@ -47,6 +47,43 @@ Given('both services and their dependencies are running', async function () {
   };
   this.smokeServiceEndpoints = { backendUrl: suite.backendUrl, mockUrl: suite.mockUrl };
   this.smokeDatabaseIdentity = databaseIdentity;
+});
+
+Given('dedicated smoke-test data is available', { timeout: 30_000 }, async function () {
+  const configuration = this.smokeTestConfiguration;
+  assert.ok(configuration, 'The running-services Given must establish the smoke-test configuration');
+  assert.equal(configuration.database.database, expectedSmokeDatabase,
+    `Smoke-test data may be inspected only in ${expectedSmokeDatabase}`);
+  const identity = await inspectDatabase(configuration.database);
+  assert.equal(identity.database, expectedSmokeDatabase,
+    `PostgreSQL must confirm the disposable ${expectedSmokeDatabase} database`);
+
+  const userId = 2;
+  const eventId = '101';
+  const driverId = 11;
+  const mockResponse = await new MockF1Service(configuration.mockUrl).session(eventId);
+  assert.equal(mockResponse.status, 200, `Mock F1 session ${eventId} must be available`);
+  const mockBody = await mockResponse.json();
+  const session = mockBody.data;
+  assert.ok(session && String(session.id) === eventId, `Mock F1 must provide session ${eventId}`);
+  assert.ok(Array.isArray(session.participants) &&
+    session.participants.some((participant) => participant.number === driverId),
+  `Mock F1 session ${eventId} must include driver ${driverId}`);
+  const endTime = Date.parse(session.endTime);
+  assert.ok(Number.isFinite(endTime) && endTime < Date.now(),
+    `Mock F1 session ${eventId} must be in the past`);
+
+  const state = await readSettlementState(configuration.database);
+  const user = state.users.find((candidate) => Number(candidate.id) === userId);
+  assert.ok(user, `Seeded smoke-test user ${userId} must exist`);
+  const balanceBeforeCents = BigInt(user.balance_cents);
+  assert.equal(balanceBeforeCents, 10_000n, 'Seeded smoke-test user must have EUR 100');
+  assert.equal(state.bets.some((bet) => bet.event_id === eventId), false,
+    `Disposable smoke-test database must have no bets for session ${eventId}`);
+  assert.equal(state.outcomes.some((outcome) => outcome.event_id === eventId), false,
+    `Disposable smoke-test database must have no outcome for session ${eventId}`);
+
+  this.smokeTestData = { userId, eventId, driverId, balanceBeforeCents };
 });
 
 Given('at least one test fails', async function () {
