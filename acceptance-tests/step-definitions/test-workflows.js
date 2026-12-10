@@ -1,10 +1,11 @@
-import { Given, Then, When } from '@cucumber/cucumber';
+import { After, Given, Then, When } from '@cucumber/cucumber';
 import { execFile } from 'node:child_process';
 import assert from 'node:assert/strict';
-import { readdir, readFile, stat } from 'node:fs/promises';
+import { open, readdir, readFile, stat, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
+import { randomUUID } from 'node:crypto';
 import { load } from 'cheerio';
 import { inspectDatabase } from '../support/database.js';
 
@@ -12,6 +13,78 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const execFileAsync = promisify(execFile);
 const expectedDatabase = 'f1_betting_test';
 const defaultDatabaseUrl = 'jdbc:postgresql://127.0.0.1:5432/f1_betting_test';
+const failureFixturePackage = 'com.example.betting.services';
+const failureFixtureDirectory = path.join(root, 'backend/src/test/java/com/example/betting/services');
+
+Given('at least one test fails', async function () {
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const token = randomUUID().replaceAll('-', '');
+    const className = `AcceptanceWorkflowFailureTest${token}`;
+    const classNameWithPackage = `${failureFixturePackage}.${className}`;
+    const sourcePath = path.join(failureFixtureDirectory, `${className}.java`);
+    const compiledClassPath = path.join(
+      root,
+      'backend/build/classes/java/test/com/example/betting/services',
+      `${className}.class`,
+    );
+    const junitReportPath = path.join(
+      root,
+      'backend/build/test-results/test',
+      `TEST-${classNameWithPackage}.xml`,
+    );
+    const failureMarker = `ACCEPTANCE_WORKFLOW_FAILURE_${token}`;
+
+    let file;
+    try {
+      file = await open(sourcePath, 'wx');
+    } catch (error) {
+      if (error.code === 'EEXIST') continue;
+      throw error;
+    }
+
+    this.intentionalFailureFixture = {
+      className: classNameWithPackage,
+      sourcePath,
+      compiledClassPath,
+      junitReportPath,
+      failureMarker,
+    };
+    try {
+      await file.writeFile(
+        `package ${failureFixturePackage};\n\n` +
+        'import org.junit.jupiter.api.Test;\n\n' +
+        `class ${className} {\n` +
+        '    @Test\n' +
+        '    void failsWithUniqueAcceptanceMarker() {\n' +
+        `        throw new AssertionError("${failureMarker}");\n` +
+        '    }\n' +
+        '}\n',
+        'utf8',
+      );
+    } finally {
+      await file.close();
+    }
+    return;
+  }
+  throw new Error('Could not exclusively create a unique intentional-failure test fixture');
+});
+
+After({ timeout: 30_000 }, async function () {
+  const fixture = this.intentionalFailureFixture;
+  if (!fixture) return;
+
+  for (const target of [
+    fixture.sourcePath,
+    fixture.compiledClassPath,
+    fixture.junitReportPath,
+  ]) {
+    try {
+      await unlink(target);
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+    }
+  }
+});
 
 Given('the dedicated test database remains from an earlier test run', async function () {
   const jdbcUrl = process.env.TEST_DATABASE_URL || defaultDatabaseUrl;

@@ -45,7 +45,7 @@ For each pending step, use the existing acceptance runner: establish the failing
 - [x] 4.6 Full tests: implement the repeat full-test action step — red → green → commit.
 - [x] 4.7 Full tests: implement the assertion that all tests including integration tests execute; add safe dedicated database provisioning and retention — red → green → commit.
 - [x] 4.8 Full tests: implement the assertion that earlier test data cannot affect results, including failure cleanup or isolation — red → green → commit.
-- [ ] 4.9 Test failures: implement the failing-test setup step — red → green → commit.
+- [x] 4.9 Test failures: implement the failing-test setup step — red → green → commit.
 - [ ] 4.10 Test failures: implement the full-test action step — red → green → commit.
 - [ ] 4.11 Test failures: implement the nonzero failure reporting assertion — red → green → commit.
 - [ ] 4.12 Smoke: implement the running services and dependencies setup step — red → green → commit.
