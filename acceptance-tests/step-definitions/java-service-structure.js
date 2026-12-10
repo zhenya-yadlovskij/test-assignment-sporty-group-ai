@@ -201,6 +201,49 @@ Given('a client sends a previously invalid request to an existing endpoint', fun
   }));
 });
 
+When('the service validates the request', async function () {
+  const requests = this.invalidCompatibilityRequests;
+  const suite = this.runtimeSuite;
+  assert.ok(Array.isArray(requests) && suite?.backendUrl && suite?.mockUrl,
+    'Given and lifecycle hooks must provide both invalid requests and running service URLs');
+  const services = {
+    backend: { baseUrl: suite.backendUrl, method: 'GET', path: '/api/events?pagination[page]=0' },
+    'mock F1 service': { baseUrl: suite.mockUrl, method: 'GET', path: '/api/sessions?pagination[page]=0' },
+  };
+  assert.equal(requests.length, Object.keys(services).length,
+    'Given must define one invalid request for each lifecycle-owned service');
+
+  const results = {};
+  for (const request of requests) {
+    const expected = services[request.serviceName];
+    assert.ok(expected, `Unexpected invalid-request service: ${request.serviceName}`);
+    assert.equal(request.method, expected.method, `${request.serviceName} invalid-request method must match`);
+    assert.equal(request.path, expected.path, `${request.serviceName} invalid-request path must match`);
+    assert.equal(request.baseUrl, expected.baseUrl,
+      `${request.serviceName} invalid request must use its lifecycle-owned base URL`);
+    const expectedUrl = new URL(expected.path, expected.baseUrl);
+    assert.equal(request.url, expectedUrl.href,
+      `${request.serviceName} invalid request must target its lifecycle-owned endpoint`);
+    assert.equal(results[request.serviceName], undefined,
+      `Only one invalid request is expected for ${request.serviceName}`);
+
+    const response = await fetch(request.url, {
+      method: request.method,
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(10_000),
+    });
+    const headers = { contentType: response.headers.get('content-type') };
+    const cacheControl = response.headers.get('cache-control');
+    if (cacheControl !== null) headers.cacheControl = cacheControl;
+    results[request.serviceName] = {
+      status: response.status,
+      headers,
+      body: await response.text(),
+    };
+  }
+  this.invalidCompatibilityResponses = results;
+});
+
 Given('a client uses an existing supported service endpoint', function () {
   const suite = this.runtimeSuite;
   assert.ok(suite?.backendUrl && suite?.mockUrl,

@@ -32,7 +32,7 @@ For each pending step, use the existing acceptance runner: establish the failing
 - [x] 3.8 Compatibility: implement the step sending a previously supported request to each service — red → green → commit.
 - [x] 3.9 Compatibility: implement assertions against the captured status, headers, and wire format baseline for both services — red → green → commit.
 - [x] 3.10 Invalid requests: implement the previously invalid request setup for each service — red → green → commit.
-- [ ] 3.11 Invalid requests: implement the validation action step for each service — red → green → commit.
+- [x] 3.11 Invalid requests: implement the validation action step for each service — red → green → commit.
 - [ ] 3.12 Invalid requests: implement assertions against the captured validation and error baseline — red → green → commit.
 
 ## 4. Local workflows — acceptance-first cycles
