@@ -252,6 +252,59 @@ When('the client sends a previously supported request', async function () {
   this.compatibilityResponses = results;
 });
 
+Then('the response preserves the existing status, headers, and wire format', function () {
+  const requests = this.compatibilityRequests;
+  const responses = this.compatibilityResponses;
+  assert.ok(Array.isArray(requests) && requests.length > 0,
+    'Given must define the supported service requests');
+  assert.ok(responses && typeof responses === 'object' && !Array.isArray(responses),
+    'When must capture responses by service');
+
+  const serviceNames = requests.map((request) => request.serviceName);
+  assert.equal(new Set(serviceNames).size, serviceNames.length,
+    'Each supported service must have exactly one request baseline');
+  assert.deepEqual(Object.keys(responses).sort(), [...serviceNames].sort(),
+    'Captured responses must exist for every requested service and contain no unexpected services');
+
+  for (const request of requests) {
+    const { serviceName, expectedBaseline } = request;
+    assert.ok(expectedBaseline, `${serviceName} request must include its recorded compatibility baseline`);
+    const response = responses[serviceName];
+    assert.ok(response, `A captured response must exist for ${serviceName}`);
+    assert.equal(response.status, expectedBaseline.status,
+      `${serviceName} response status must preserve the baseline`);
+    const contentType = response.headers?.contentType ?? '';
+    assert.equal(contentType.split(';', 1)[0].trim().toLowerCase(), expectedBaseline.contentType,
+      `${serviceName} response content type must preserve the baseline`);
+
+    const body = JSON.parse(response.body);
+    assert.deepEqual(Object.keys(body).sort(), [...expectedBaseline.envelopeKeys].sort(),
+      `${serviceName} response must preserve the baseline top-level envelope`);
+    assert.ok(Array.isArray(body.data), `${serviceName} response data must be an array`);
+    if (body.data.length > 0) {
+      const firstRecord = body.data[0];
+      assert.ok(firstRecord && typeof firstRecord === 'object' && !Array.isArray(firstRecord),
+        `${serviceName} first data record must be an object`);
+      for (const field of expectedBaseline.firstRecordFields) {
+        assert.ok(Object.hasOwn(firstRecord, field),
+          `${serviceName} first data record must include baseline field "${field}"`);
+      }
+    }
+
+    const pagination = body.meta?.pagination;
+    assert.ok(pagination && typeof pagination === 'object' && !Array.isArray(pagination),
+      `${serviceName} response must include ${expectedBaseline.paginationPath}`);
+    for (const field of expectedBaseline.paginationFields) {
+      assert.ok(Object.hasOwn(pagination, field),
+        `${serviceName} pagination metadata must include baseline field "${field}"`);
+    }
+    assert.equal(pagination.page, expectedBaseline.defaultPagination.page,
+      `${serviceName} default pagination page must preserve the baseline`);
+    assert.equal(pagination.pageSize, expectedBaseline.defaultPagination.pageSize,
+      `${serviceName} default pagination page size must preserve the baseline`);
+  }
+});
+
 When('a developer opens its Swagger documentation', async function () {
   const service = this.documentationService;
   assert.ok(service?.baseUrl, 'Given must select a running service for documentation inspection');
