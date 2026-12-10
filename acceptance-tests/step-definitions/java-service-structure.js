@@ -1,4 +1,4 @@
-import { Given, Then, When } from '@cucumber/cucumber';
+import { After, Given, Then, When } from '@cucumber/cucumber';
 import { execFile } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
@@ -363,6 +363,130 @@ Then('PostgreSQL and both services are running', async function () {
     backend,
     mock,
   };
+});
+
+Then('the Java services continue running after the script exits', async function () {
+  const scriptResult = this.localStartupScriptResult;
+  assert.ok(scriptResult, 'The startup script result must be available after When completes');
+  assert.equal(scriptResult.spawnError, null, 'The startup script must have spawned');
+  assert.equal(scriptResult.timedOut, false, 'The startup script must have exited without timing out');
+  assert.equal(scriptResult.exitCode, 0, 'The startup script must have exited successfully');
+  assert.ok(this.localStartupReadiness?.backend && this.localStartupReadiness?.mock,
+    'PostgreSQL and both services must have passed the previous readiness assertion');
+
+  const configuredStateDir = process.env.LOCAL_WORKFLOW_STATE_DIR ??
+    path.join(process.env.HOME, '.local/state/f1-local-workflow', scriptResult.postgresContainerName);
+  const stateDirectory = path.resolve(root, configuredStateDir);
+  const expectedWorkflowOwner = [
+    'version=1',
+    `root=${root}`,
+    `container=${scriptResult.postgresContainerName}`,
+    'label=com.sporty-group.local-workflow=start-local',
+    `database=${scriptResult.postgresDatabase}`,
+    'database_user=f1',
+    `postgres_port=${scriptResult.postgresPort}`,
+    `backend_port=${scriptResult.backendPort}`,
+    `mock_port=${scriptResult.mockPort}`,
+    `database_url=${scriptResult.databaseUrl}`,
+  ].join('\n');
+  assert.equal((await readFile(path.join(stateDirectory, 'workflow.owner'), 'utf8')).trimEnd(),
+    expectedWorkflowOwner, 'Workflow owner record must identify this exact acceptance startup configuration');
+
+  const services = [
+    {
+      name: 'backend',
+      jarPath: path.join(root, 'backend/build/libs/backend.jar'),
+      port: scriptResult.backendPort,
+      upstream: `http://127.0.0.1:${scriptResult.mockPort}`,
+      endpoint: '/api/events',
+    },
+    {
+      name: 'mock-f1',
+      jarPath: path.join(root, 'mock-f1-service/build/libs/mock-f1-service.jar'),
+      port: scriptResult.mockPort,
+      upstream: '',
+      endpoint: '/api/sessions',
+    },
+  ];
+  for (const service of services) {
+    const pidText = (await readFile(path.join(stateDirectory, `${service.name}.pid`), 'utf8')).trim();
+    assert.match(pidText, /^\d+$/, `${service.name} PID record must contain a numeric process ID`);
+    const pid = Number(pidText);
+    try {
+      process.kill(pid, 0);
+    } catch (error) {
+      assert.fail(`${service.name} process ${pid} must still be running after the startup script exits: ${error.message}`);
+    }
+
+    const expectedOwner = [
+      `service=${service.name}`,
+      `pid=${pid}`,
+      `jar=${service.jarPath}`,
+      `port=${service.port}`,
+      `upstream=${service.upstream}`,
+      `root=${root}`,
+      `container=${scriptResult.postgresContainerName}`,
+      `database=${scriptResult.postgresDatabase}`,
+      `database_url=${scriptResult.databaseUrl}`,
+    ].join('\n');
+    assert.equal((await readFile(path.join(stateDirectory, `${service.name}.owner`), 'utf8')).trimEnd(),
+      expectedOwner, `${service.name} owner record must match this workflow and expected jar`);
+
+    const [uidResult, commandResult] = await Promise.all([
+      execFileAsync('ps', ['-o', 'uid=', '-p', String(pid)], { encoding: 'utf8', timeout: 5_000 }),
+      execFileAsync('ps', ['-o', 'args=', '-p', String(pid)], { encoding: 'utf8', timeout: 5_000 }),
+    ]);
+    if (typeof process.getuid === 'function') {
+      assert.equal(Number(uidResult.stdout.trim()), process.getuid(),
+        `${service.name} process must be owned by the acceptance-test user`);
+    }
+    assert.ok(commandResult.stdout.includes(`-jar ${service.jarPath}`),
+      `${service.name} process must run its expected Java jar`);
+
+    const url = `http://127.0.0.1:${service.port}${service.endpoint}`;
+    const response = await fetch(url, {
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(5_000),
+    });
+    assert.equal(response.status, 200,
+      `${service.name} must remain reachable at ${url} after the startup script exits`);
+  }
+  this.localServicePersistenceCheck = { stateDirectory, checkedServices: services.map(({ name }) => name) };
+});
+
+After({ timeout: 60_000 }, async function () {
+  const scriptResult = this.localStartupScriptResult;
+  if (!scriptResult) return;
+
+  const configuredStateDir = process.env.LOCAL_WORKFLOW_STATE_DIR ??
+    path.join(process.env.HOME, '.local/state/f1-local-workflow', scriptResult.postgresContainerName);
+  const stateDirectory = path.resolve(root, configuredStateDir);
+  try {
+    const result = await execFileAsync(path.join(root, 'scripts/stop-local.sh'), [], {
+      cwd: root,
+      encoding: 'utf8',
+      timeout: 45_000,
+      maxBuffer: 2 * 1024 * 1024,
+      env: {
+        ...process.env,
+        LOCAL_WORKFLOW_STATE_DIR: stateDirectory,
+        LOCAL_POSTGRES_CONTAINER: scriptResult.postgresContainerName,
+        LOCAL_POSTGRES_DB: scriptResult.postgresDatabase,
+        LOCAL_POSTGRES_PORT: String(scriptResult.postgresPort),
+        BACKEND_PORT: String(scriptResult.backendPort),
+        MOCK_F1_PORT: String(scriptResult.mockPort),
+        DATABASE_URL: scriptResult.databaseUrl,
+        DATABASE_USER: 'f1',
+        DATABASE_PASSWORD: 'f1',
+      },
+    });
+    this.localStartupCleanupResult = { stdout: result.stdout, stderr: result.stderr };
+  } catch (error) {
+    throw new Error(
+      `Could not safely stop acceptance-owned local workflow resources: ${error.stderr?.trim() || error.message}`,
+      { cause: error },
+    );
+  }
 });
 
 Given('the OpenAPI contract for either service', async function () {
