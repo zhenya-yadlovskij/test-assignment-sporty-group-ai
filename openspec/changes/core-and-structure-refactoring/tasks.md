@@ -15,7 +15,7 @@ For each pending step, use the existing acceptance runner: establish the failing
 - [x] 2.6 Java 25: implement the assertion for Java 25 and successful startup; update toolchains, acceptance-support targets, and verified compatible build dependencies — red → green → commit.
 - [x] 2.7 Lombok: establish a handwritten Lombok-annotated class in both services and add the minimal annotation-processing configuration needed to keep default builds green — red → green → commit.
 - [x] 2.8 Lombok: implement the default service-build step — red → green → commit.
-- [ ] 2.9 Lombok: implement the annotation-processing and behavior assertion; verify selective Lombok use in both services without changing behavior — red → green → commit.
+- [x] 2.9 Lombok: implement the annotation-processing and behavior assertion; verify selective Lombok use in both services without changing behavior — red → green → commit.
 - [ ] 2.10 YAML: implement the step establishing an existing environment override — red → green → commit.
 - [ ] 2.11 YAML: implement the step starting with the override and YAML — red → green → commit.
 - [ ] 2.12 YAML: implement the configuration-equivalence assertion; migrate both services preserving defaults, profiles, and external overrides — red → green → commit.

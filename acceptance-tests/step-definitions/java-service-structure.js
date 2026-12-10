@@ -119,6 +119,55 @@ When('the service is built with its default configuration', { timeout: 600_000 }
   };
 });
 
+Then('annotation processing succeeds and the class retains its intended behavior',
+  { timeout: 45_000 }, async function () {
+    const build = this.lombokBuildResult;
+    assert.ok(build?.succeeded, 'The default Gradle build for both services must have succeeded');
+    assert.ok(build.command.includes(':backend:build') && build.command.includes(':mock-f1-service:build'),
+      'The stored build result must cover both services');
+    assert.match(build.stdout, /BUILD SUCCESSFUL/,
+      'The stored default Gradle build output must report success');
+
+    assert.equal(this.lombokFixtures?.length, 2, 'Given must prepare both handwritten error-handler fixtures');
+    for (const fixture of this.lombokFixtures) {
+      const serviceModule = path.relative(root, fixture.sourcePath).split(path.sep)[0];
+      const classFile = path.join(
+        root,
+        serviceModule,
+        'build/classes/java/main',
+        ...fixture.packageName.split('.'),
+        `${fixture.className}.class`,
+      );
+      const { stdout } = await execFileAsync('javap', ['-private', classFile], {
+        cwd: root,
+        timeout: 15_000,
+        maxBuffer: 1024 * 1024,
+      });
+      assert.match(stdout, /private\s+static\s+final\s+org\.slf4j\.Logger\s+log\s*;/,
+        `${fixture.service} ${fixture.className} must contain Lombok's generated private static final log field`);
+    }
+
+    const suite = this.runtimeSuite;
+    assert.ok(suite?.backendUrl && suite?.mockUrl,
+      'Both services must be available from the acceptance lifecycle');
+    for (const [service, endpoint] of [
+      ['backend', new URL('/api/__lombok-compatibility-missing-route__', suite.backendUrl)],
+      ['mock F1 service', new URL('/api/__lombok-compatibility-missing-route__', suite.mockUrl)],
+    ]) {
+      const response = await fetch(endpoint, { signal: AbortSignal.timeout(10_000) });
+      assert.equal(response.status, 404, `${service} unknown route must remain HTTP 404`);
+      assert.match(response.headers.get('content-type') ?? '', /^application\/json\b/i,
+        `${service} 404 must retain its JSON content type`);
+      const body = await response.json();
+      assert.equal(body.data, null, `${service} 404 envelope must have null data`);
+      assert.equal(body.error?.status, 404, `${service} error status must match the HTTP response`);
+      assert.equal(body.error?.name, 'NotFoundError', `${service} 404 must retain its error name`);
+      assert.ok(typeof body.error?.message === 'string' && body.error.message.trim(),
+        `${service} 404 must retain a nonempty error message`);
+      assert.deepEqual(body.error?.details, {}, `${service} 404 must retain empty error details`);
+    }
+  });
+
 When('a developer builds, tests, and starts both services with the default configuration',
   { timeout: 600_000 }, async function () {
     const suite = this.runtimeSuite;
