@@ -30,6 +30,13 @@ async function locateClass(sourceRoot, className) {
   return { name: className, packageName, path: filePath };
 }
 
+async function classMajorVersion(classFilePath) {
+  const bytes = await readFile(classFilePath);
+  assert.ok(bytes.length >= 8 && bytes.readUInt32BE(0) === 0xcafebabe,
+    `Expected a valid Java class file at ${classFilePath}`);
+  return bytes.readUInt16BE(6);
+}
+
 Given('Java 25 is available to the local workflows', async function () {
   let result;
   try {
@@ -75,6 +82,75 @@ When('a developer builds, tests, and starts both services with the default confi
     });
 
     this.javaWorkflow = { mockUrl, backendUrl, databaseUrl };
+  });
+
+Then('the workflows use Java {int} and both services start successfully', { timeout: 180_000 },
+  async function (version) {
+    assert.ok(this.localJavaVersion, 'Given must record the Java runtime used by local workflows');
+    const runtimeVersion = this.localJavaVersion.match(/(?:openjdk|java)\s+(?:version\s+)?["']?(\d+)(?:[.\-+_]|["'\s])/i);
+    assert.ok(runtimeVersion, `Could not read the recorded Java runtime version: ${this.localJavaVersion}`);
+    assert.equal(Number(runtimeVersion[1]), version,
+      `The available Java runtime must match the requested Java ${version}`);
+
+    const workflow = this.javaWorkflow;
+    assert.ok(workflow?.backendUrl && workflow?.mockUrl,
+      'The workflow must record both started service endpoints');
+    for (const [service, endpoint] of [
+      ['betting backend', new URL('/api/events', workflow.backendUrl)],
+      ['mock F1 service', new URL('/api/sessions', workflow.mockUrl)],
+    ]) {
+      const response = await fetch(endpoint, { signal: AbortSignal.timeout(15_000) });
+      assert.ok(response.ok, `${service} endpoint ${endpoint} must respond successfully (HTTP ${response.status})`);
+    }
+
+    const database = this.runtimeSuite?.database;
+    assert.ok(database, 'The workflow must retain its isolated temporary PostgreSQL configuration');
+    const databaseUrl = workflow.databaseUrl;
+    await execFileAsync('./gradlew', [
+      ':backend:acceptanceSupportClasses',
+      ':mock-f1-service:acceptanceSupportClasses',
+    ], {
+      cwd: root,
+      timeout: 150_000,
+      maxBuffer: 10 * 1024 * 1024,
+      env: {
+        ...process.env,
+        DATABASE_URL: databaseUrl,
+        DATABASE_USER: database.user,
+        DATABASE_PASSWORD: database.password,
+        SPRING_DATASOURCE_URL: databaseUrl,
+        SPRING_DATASOURCE_USERNAME: database.user,
+        SPRING_DATASOURCE_PASSWORD: database.password,
+        TEST_DATABASE_URL: databaseUrl,
+        TEST_DATABASE_USER: database.user,
+        TEST_DATABASE_PASSWORD: database.password,
+      },
+    });
+
+    const targets = [
+      {
+        name: 'backend main class',
+        path: path.join(root, 'backend/build/classes/java/main/com/example/betting/BettingApplication.class'),
+      },
+      {
+        name: 'mock F1 main class',
+        path: path.join(root, 'mock-f1-service/build/classes/java/main/com/example/mockf1/MockF1Application.class'),
+      },
+      {
+        name: 'backend acceptance-support class',
+        path: path.join(root, 'backend/build/classes/java/acceptanceSupport/com/example/acceptance/AcceptanceBackend.class'),
+      },
+      {
+        name: 'mock F1 acceptance-support class',
+        path: path.join(root, 'mock-f1-service/build/classes/java/acceptanceSupport/com/example/acceptance/AcceptanceMockF1.class'),
+      },
+    ];
+    const expectedMajorVersion = version + 44;
+    for (const target of targets) {
+      const actualMajorVersion = await classMajorVersion(target.path);
+      assert.equal(actualMajorVersion, expectedMajorVersion,
+        `${target.name} must target Java ${version} class-file major ${expectedMajorVersion}; found ${actualMajorVersion}`);
+    }
   });
 
 Given('both Java services have a collection controller with a test', async function () {

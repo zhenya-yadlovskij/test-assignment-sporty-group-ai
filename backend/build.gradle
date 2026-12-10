@@ -19,6 +19,6 @@ sourceSets {
 tasks.register('acceptanceBootJar', org.springframework.boot.gradle.tasks.bundling.BootJar) {
     archiveClassifier = 'acceptance'
     mainClass = 'com.example.acceptance.AcceptanceBackend'
-    targetJavaVersion = JavaVersion.VERSION_17
+    targetJavaVersion = JavaVersion.VERSION_25
     classpath = sourceSets.main.runtimeClasspath + sourceSets.acceptanceSupport.output
 }
