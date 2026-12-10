@@ -185,14 +185,14 @@ Given('a client sends a previously invalid request to an existing endpoint', fun
       serviceName: 'backend',
       baseUrl: suite.backendUrl,
       method: 'GET',
-      path: '/api/events?pagination[page]=0',
+      path: '/api/events?pagination%5Bpage%5D=0',
       expectedBaseline,
     },
     {
       serviceName: 'mock F1 service',
       baseUrl: suite.mockUrl,
       method: 'GET',
-      path: '/api/sessions?pagination[page]=0',
+      path: '/api/sessions?pagination%5Bpage%5D=0',
       expectedBaseline,
     },
   ].map((request) => ({
@@ -207,8 +207,8 @@ When('the service validates the request', async function () {
   assert.ok(Array.isArray(requests) && suite?.backendUrl && suite?.mockUrl,
     'Given and lifecycle hooks must provide both invalid requests and running service URLs');
   const services = {
-    backend: { baseUrl: suite.backendUrl, method: 'GET', path: '/api/events?pagination[page]=0' },
-    'mock F1 service': { baseUrl: suite.mockUrl, method: 'GET', path: '/api/sessions?pagination[page]=0' },
+    backend: { baseUrl: suite.backendUrl, method: 'GET', path: '/api/events?pagination%5Bpage%5D=0' },
+    'mock F1 service': { baseUrl: suite.mockUrl, method: 'GET', path: '/api/sessions?pagination%5Bpage%5D=0' },
   };
   assert.equal(requests.length, Object.keys(services).length,
     'Given must define one invalid request for each lifecycle-owned service');
@@ -242,6 +242,56 @@ When('the service validates the request', async function () {
     };
   }
   this.invalidCompatibilityResponses = results;
+});
+
+Then('the response preserves the existing validation and error behavior', function () {
+  const requests = this.invalidCompatibilityRequests;
+  const responses = this.invalidCompatibilityResponses;
+  assert.ok(Array.isArray(requests) && requests.length > 0,
+    'Given must define the invalid service requests');
+  assert.ok(responses && typeof responses === 'object' && !Array.isArray(responses),
+    'When must capture invalid-request responses by service');
+
+  const serviceNames = requests.map((request) => request.serviceName);
+  assert.equal(new Set(serviceNames).size, serviceNames.length,
+    'Each service must have exactly one invalid-request baseline');
+  assert.deepEqual(Object.keys(responses).sort(), [...serviceNames].sort(),
+    'Captured responses must exist for every configured service and contain no unexpected services');
+
+  for (const request of requests) {
+    const { serviceName, expectedBaseline } = request;
+    assert.ok(expectedBaseline, `${serviceName} request must include its recorded error baseline`);
+    const response = responses[serviceName];
+    assert.ok(response, `A captured invalid-request response must exist for ${serviceName}`);
+    assert.equal(response.status, expectedBaseline.status,
+      `${serviceName} response status must preserve the baseline`);
+    const contentType = response.headers?.contentType ?? '';
+    assert.equal(contentType.split(';', 1)[0].trim().toLowerCase(), expectedBaseline.contentType,
+      `${serviceName} response content type must preserve the baseline`);
+    if (Object.hasOwn(expectedBaseline, 'cacheControl')) {
+      assert.equal(response.headers?.cacheControl, expectedBaseline.cacheControl,
+        `${serviceName} cache-control header must preserve the baseline`);
+    }
+
+    let body;
+    try {
+      body = JSON.parse(response.body);
+    } catch (error) {
+      assert.fail(`${serviceName} response body must be valid JSON: ${error.message}`);
+    }
+    assert.ok(body && typeof body === 'object' && !Array.isArray(body),
+      `${serviceName} response body must be a JSON object`);
+    assert.deepEqual(Object.keys(body).sort(), [...expectedBaseline.envelopeKeys].sort(),
+      `${serviceName} response must preserve the baseline top-level envelope`);
+    assert.equal(body.data, expectedBaseline.data,
+      `${serviceName} response data must preserve the baseline`);
+    assert.ok(body.error && typeof body.error === 'object' && !Array.isArray(body.error),
+      `${serviceName} response error must be an object`);
+    assert.deepEqual(Object.keys(body.error).sort(), Object.keys(expectedBaseline.error).sort(),
+      `${serviceName} error must preserve the baseline error object shape`);
+    assert.deepEqual(body.error, expectedBaseline.error,
+      `${serviceName} error fields must preserve the baseline`);
+  }
 });
 
 Given('a client uses an existing supported service endpoint', function () {
