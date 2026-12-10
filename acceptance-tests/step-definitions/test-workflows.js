@@ -203,3 +203,99 @@ Then('all tests including integration tests are executed', async function () {
     databaseIdentity: currentIdentity,
   };
 });
+
+Then('earlier test data does not affect the results', { timeout: 910_000 }, async function () {
+  const firstEvidence = this.fullTestRunEvidence;
+  const configuration = this.testDatabaseConfiguration;
+  const earlierIdentity = this.testDatabaseIdentity;
+  assert.ok(firstEvidence && configuration && earlierIdentity,
+    'The first full test run and retained test database must be verified before repeating the run');
+
+  const scriptPath = path.join(root, 'scripts/test-all.sh');
+  const timeoutMs = 900_000;
+  const secondRun = {
+    scriptPath,
+    timeoutMs,
+    startedAt: Date.now(),
+    exitCode: null,
+    stdout: '',
+    stderr: '',
+    spawnError: null,
+    signal: null,
+    timedOut: false,
+  };
+  const environment = {
+    ...process.env,
+    TEST_DATABASE_URL: configuration.jdbcUrl,
+    TEST_DATABASE_USER: configuration.user,
+    TEST_DATABASE_PASSWORD: configuration.password,
+  };
+  delete environment.DATABASE_URL;
+
+  try {
+    const execution = await execFileAsync(scriptPath, [], {
+      cwd: root,
+      encoding: 'utf8',
+      timeout: timeoutMs,
+      maxBuffer: 20 * 1024 * 1024,
+      env: environment,
+    });
+    secondRun.exitCode = 0;
+    secondRun.stdout = execution.stdout;
+    secondRun.stderr = execution.stderr;
+  } catch (error) {
+    secondRun.exitCode = Number.isInteger(error.code) ? error.code : null;
+    secondRun.stdout = error.stdout ?? '';
+    secondRun.stderr = error.stderr ?? '';
+    secondRun.signal = error.signal ?? null;
+    secondRun.timedOut = Boolean(error.killed) || error.code === 'ETIMEDOUT';
+    if (error.pid === undefined) {
+      secondRun.spawnError = { code: error.code ?? null, message: error.message };
+    }
+  }
+  this.repeatTestScriptResult = secondRun;
+
+  assert.equal(secondRun.spawnError, null,
+    `The repeated full test script must spawn successfully: ${secondRun.spawnError?.message ?? ''}`);
+  assert.equal(secondRun.timedOut, false, 'The repeated full test script must finish before its timeout');
+  assert.equal(secondRun.exitCode, 0,
+    `The repeated full test script must pass against the same retained database; stderr: ${secondRun.stderr}`);
+
+  const integrationResults = [];
+  for (const className of firstEvidence.integrationTestClasses) {
+    const reportName = `TEST-${className}.xml`;
+    const reportPath = path.join(root, 'backend/build/test-results/test', reportName);
+    const [xml, metadata] = await Promise.all([
+      readFile(reportPath, 'utf8'),
+      stat(reportPath),
+    ]);
+    assert.ok(metadata.mtimeMs >= secondRun.startedAt - 1_000,
+      `${className} must have a fresh JUnit report from the repeated run`);
+
+    const document = load(xml, { xmlMode: true });
+    const testCases = document('testsuite testcase').length;
+    const skippedCases = document('testsuite testcase skipped').length +
+      document('testsuite').toArray().reduce(
+        (total, suite) => total + Number(document(suite).attr('skipped') || 0),
+        0,
+      );
+    assert.ok(testCases > 0, `${className} must execute tests on the repeated run`);
+    assert.equal(skippedCases, 0, `${className} must not skip tests on the repeated run`);
+
+    const firstReport = firstEvidence.moduleReports.backend.find(({ name }) => name === reportName);
+    assert.ok(firstReport, `The first run must include a report for ${className}`);
+    assert.equal(testCases, firstReport.testCases,
+      `${className} test count must match the first run on the retained database`);
+    integrationResults.push({ className, testCases, skippedCases });
+  }
+
+  const currentIdentity = await inspectDatabase(configuration);
+  assert.equal(currentIdentity.database, expectedDatabase,
+    'The dedicated test database must remain available after the repeated run');
+  assert.equal(currentIdentity.username, earlierIdentity.username,
+    'The repeated run must leave the dedicated test database identity unchanged');
+  this.repeatTestRunEvidence = {
+    integrationResults,
+    databaseIdentity: currentIdentity,
+  };
+});
