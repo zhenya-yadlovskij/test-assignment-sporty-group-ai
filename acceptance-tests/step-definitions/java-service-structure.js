@@ -197,6 +197,42 @@ Given('the local workflow prerequisites are available', async function () {
   };
 });
 
+When('a developer runs the build and start script', { timeout: 610_000 }, async function () {
+  const scriptPath = path.join(root, 'scripts/start-local.sh');
+  const timeoutMs = 600_000;
+  const result = {
+    scriptPath,
+    timeoutMs,
+    exitCode: null,
+    stdout: '',
+    stderr: '',
+    spawnError: null,
+    signal: null,
+    timedOut: false,
+  };
+  try {
+    const execution = await execFileAsync(scriptPath, [], {
+      cwd: root,
+      encoding: 'utf8',
+      timeout: timeoutMs,
+      maxBuffer: 10 * 1024 * 1024,
+    });
+    result.exitCode = 0;
+    result.stdout = execution.stdout;
+    result.stderr = execution.stderr;
+  } catch (error) {
+    result.exitCode = Number.isInteger(error.code) ? error.code : null;
+    result.stdout = error.stdout ?? '';
+    result.stderr = error.stderr ?? '';
+    result.signal = error.signal ?? null;
+    result.timedOut = Boolean(error.killed) || error.code === 'ETIMEDOUT';
+    if (error.pid === undefined) {
+      result.spawnError = { code: error.code ?? null, message: error.message };
+    }
+  }
+  this.localStartupScriptResult = result;
+});
+
 Given('the OpenAPI contract for either service', async function () {
   const contract = {
     serviceName: 'backend',

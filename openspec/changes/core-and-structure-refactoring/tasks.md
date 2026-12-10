@@ -38,7 +38,7 @@ For each pending step, use the existing acceptance runner: establish the failing
 ## 4. Local workflows — acceptance-first cycles
 
 - [x] 4.1 Startup: implement the local-prerequisites setup step — red → green → commit.
-- [ ] 4.2 Startup: implement the build-and-start action step — red → green → commit.
+- [x] 4.2 Startup: implement the build-and-start action step — red → green → commit.
 - [ ] 4.3 Startup: implement the PostgreSQL and both-services running assertion; provide the script with readiness and safe resource ownership checks — red → green → commit.
 - [ ] 4.4 Startup: implement the assertion that Java services remain running after script exit — red → green → commit.
 - [ ] 4.5 Full tests: implement the retained dedicated test-database setup step — red → green → commit.
