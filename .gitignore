@@ -6,6 +6,8 @@ node_modules/
 dist/
 build/
 out/
+/backend/bin/
+/mock-f1-service/bin/
 .next/
 .nuxt/
 .svelte-kit/
@@ -42,9 +44,7 @@ openspec/.cache/
 .DS_Store
 Thumbs.db
 .idea/
-.vscode/*
-!.vscode/extensions.json
-!.vscode/settings.json
+.vscode/
 *.swp
 *.swo
 
