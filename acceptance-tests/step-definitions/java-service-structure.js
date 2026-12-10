@@ -164,6 +164,23 @@ Given('either service is running', async function () {
   this.documentationService = service;
 });
 
+When('a developer opens its Swagger documentation', async function () {
+  const service = this.documentationService;
+  assert.ok(service?.baseUrl, 'Given must select a running service for documentation inspection');
+  const requestedUrl = new URL('/swagger-ui/index.html', service.baseUrl);
+  const response = await fetch(requestedUrl, {
+    redirect: 'follow',
+    signal: AbortSignal.timeout(10_000),
+  });
+  this.documentationResponse = {
+    requestedUrl: requestedUrl.href,
+    finalUrl: response.url,
+    status: response.status,
+    contentType: response.headers.get('content-type'),
+    body: await response.text(),
+  };
+});
+
 When('a developer builds that service', { timeout: 600_000 }, async function () {
   const contract = this.openApiContract;
   assert.ok(contract, 'Given must locate an OpenAPI contract before the service build');
