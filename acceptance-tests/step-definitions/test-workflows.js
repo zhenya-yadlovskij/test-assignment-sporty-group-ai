@@ -49,6 +49,85 @@ Given('both services and their dependencies are running', async function () {
   this.smokeDatabaseIdentity = databaseIdentity;
 });
 
+Given('a required service is not running', { timeout: 30_000 }, async function () {
+  const suite = this.runtimeSuite;
+  assert.ok(suite?.backendUrl && suite?.mockUrl && suite?.database,
+    'The acceptance runtime must provide its owned backend, mock, and database');
+  assert.equal(suite.database.database, expectedSmokeDatabase,
+    `The unavailable-service scenario may inspect only the disposable ${expectedSmokeDatabase} database`);
+
+  const mockJar = path.join(root, 'mock-f1-service/build/libs/mock-f1-service.jar');
+  const backendJar = path.join(root, 'backend/build/libs/backend.jar');
+  const ownedChildren = suite.children;
+  const mockChildren = ownedChildren.filter((child) => child.spawnargs?.includes(mockJar));
+  const backendChildren = ownedChildren.filter((child) => child.spawnargs?.includes(backendJar));
+  assert.equal(mockChildren.length, 1, 'The runtime must own exactly one standard mock F1 Java child');
+  assert.equal(backendChildren.length, 1, 'The runtime must own exactly one backend Java child');
+
+  const [mockResponse, backendResponse, databaseIdentity, initialState] = await Promise.all([
+    new MockF1Service(suite.mockUrl).session('101'),
+    new BettingBackend(suite.backendUrl).sessionCollection(),
+    inspectDatabase(suite.database),
+    readSettlementState(suite.database),
+  ]);
+  assert.equal(mockResponse.status, 200, 'The static mock session fixture must be available before stopping its service');
+  const mockSession = (await mockResponse.json()).data;
+  assert.equal(String(mockSession?.id), '101', 'The static mock fixture must contain session 101');
+  assert.equal(backendResponse.status, 200, 'The owned backend must be available before stopping the mock');
+  assert.equal(databaseIdentity.database, expectedSmokeDatabase,
+    `PostgreSQL must confirm the disposable ${expectedSmokeDatabase} database`);
+  const user = initialState.users.find((candidate) => Number(candidate.id) === 1);
+  assert.ok(user, 'Seeded smoke-test user 1 must exist');
+  const balanceBeforeCents = BigInt(user.balance_cents);
+  assert.equal(balanceBeforeCents, 10_000n, 'Seeded smoke-test user 1 must have EUR 100');
+  assert.equal(initialState.bets.some((bet) => String(bet.event_id) === '101'), false,
+    'The disposable database must have no bet for event 101 before the smoke test');
+  assert.equal(initialState.outcomes.some((outcome) => String(outcome.event_id) === '101'), false,
+    'The disposable database must have no outcome for event 101 before the smoke test');
+
+  const [mockChild] = mockChildren;
+  const [backendChild] = backendChildren;
+  const mockWasAlive = mockChild.exitCode === null && mockChild.signalCode === null;
+  const backendWasAlive = backendChild.exitCode === null && backendChild.signalCode === null;
+  assert.ok(mockWasAlive, 'The owned mock child must be running before the unavailable-service setup');
+  assert.ok(backendWasAlive, 'The owned backend child must be running before the unavailable-service setup');
+  this.smokeServiceAvailabilityBeforeAction = {
+    childPids: ownedChildren.map(({ pid }) => pid),
+    services: {
+      backend: { available: backendResponse.status === 200, pid: backendChild.pid },
+      mockF1: { available: mockResponse.status === 200, pid: mockChild.pid },
+    },
+    databaseIdentity,
+  };
+
+  const mockExited = new Promise((resolve) => mockChild.once('exit', resolve));
+  assert.equal(mockChild.kill('SIGTERM'), true, 'SIGTERM must target only the owned mock F1 child');
+  await mockExited;
+  assert.ok(mockChild.exitCode !== null || mockChild.signalCode !== null,
+    'The owned mock F1 child must exit before the Given completes');
+
+  assert.equal(backendChild.exitCode, null, 'The owned backend Java child must remain alive');
+  assert.equal(backendChild.signalCode, null, 'The owned backend Java child must remain unsignaled');
+  const [databaseAfterStop, stateAfterStop] = await Promise.all([
+    inspectDatabase(suite.database),
+    readSettlementState(suite.database),
+  ]);
+  assert.equal(databaseAfterStop.database, expectedSmokeDatabase,
+    `PostgreSQL must remain on the disposable ${expectedSmokeDatabase} database`);
+  assert.deepEqual(stateAfterStop, initialState, 'Read-only checks must confirm the seeded database remains pristine');
+  await assert.rejects(
+    new MockF1Service(suite.mockUrl).checkEndpoint(),
+    'The mock F1 URL must no longer be reachable after its owned child exits',
+  );
+
+  this.smokeTestConfiguration = {
+    backendUrl: suite.backendUrl,
+    mockUrl: suite.mockUrl,
+    database: { ...suite.database },
+  };
+  this.smokeTestData = { userId: 1, eventId: '101', driverId: 11, balanceBeforeCents };
+});
+
 Given('dedicated smoke-test data is available', { timeout: 30_000 }, async function () {
   const configuration = this.smokeTestConfiguration;
   assert.ok(configuration, 'The running-services Given must establish the smoke-test configuration');
