@@ -51,6 +51,8 @@ Both services follow only the agreed subset of [Strapi 5 REST conventions](https
 
 Each listing generates independent random integer odds in the inclusive range 2–4 and persists a **market quote** binding its identifier to the event, driver, and odds. A quote may be reused until its event is settled; each accepted **single bet** snapshots its quoted odds. Listing a settled event can still return a market and quote identifiers, but those quotes cannot be used to place bets. Persisting offers rather than trusting client-supplied odds avoids tampering and preserves previously shown offers; a stateless signed quote is an alternative but adds signing and key-management complexity.
 
+Each listed event includes a Boolean `settled` field derived from the backend's persisted outcome for that event. An event with no persisted outcome is unsettled; a recorded outcome makes it settled.
+
 ### Consistent money and state transitions
 
 Store EUR as integer cents, validate at most two decimal places at the API boundary, and use integer odds. Seed fixed documented user IDs with 10,000 cents exactly once through an idempotent database migration or equivalent bootstrap that never resets existing balances. Persist event betting state, quotes, bets with pending/won/lost status and locked-in odds, and one outcome per event. Represent mock event identifiers consistently across service and backend.

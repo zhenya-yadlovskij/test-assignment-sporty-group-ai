@@ -44,3 +44,20 @@ Given a user received a quote for driver 11 in an unsettled session
 When the user lists the session again
 Then the original quote remains usable for driver 11 in that session until settlement
 ```
+
+### Requirement: Expose session settlement state
+Each listed session SHALL include a Boolean `settled` field reflecting whether a persisted outcome exists for that session. The field SHALL be false before settlement and true after settlement.
+
+#### Scenario: List an unsettled session
+```gherkin
+Given a session has not been settled
+When a user lists that session's settlement state
+Then the session is shown as unsettled
+```
+
+#### Scenario: List a settled session
+```gherkin
+Given a session has been settled
+When a user lists that session's settlement state
+Then the session is shown as settled
+```

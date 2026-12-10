@@ -95,6 +95,7 @@ For each pending step, add its acceptance definition, establish the appropriate 
 - [ ] 2.81 Add targeted tests for independent unfinished-event and nonparticipant rejection, quote/session mismatch, insufficient funds, and a bet-versus-settlement race; implement any uncovered behavior.
 - [ ] 2.82 Add tests for transactional rollback, persisted state across restart, retry while the mock is unavailable, upstream failures, and seeding without balance resets; implement any uncovered behavior.
 - [ ] 2.83 Document the supported Strapi-inspired subset, service contracts, mock fixtures, seeded user IDs, environment variables, and local run instructions.
+- [ ] 2.84 Define acceptance steps for listing unsettled and settled session states; implement the Boolean `settled` field from persisted outcomes using red → green.
 
 ## 3. Completion
 
