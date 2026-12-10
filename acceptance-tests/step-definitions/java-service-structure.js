@@ -1,4 +1,4 @@
-import { Given, When } from '@cucumber/cucumber';
+import { Given, Then, When } from '@cucumber/cucumber';
 import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -27,44 +27,85 @@ async function locateClass(sourceRoot, className) {
   return { name: className, packageName, path: filePath };
 }
 
-Given('a Java service has a test for a production class', async function () {
-  const serviceRoot = path.join(root, 'backend');
-  const productionClass = {
-    name: 'EventController',
-    packageName: 'com.example.betting',
-    path: path.join(serviceRoot, 'src/main/java/com/example/betting/EventController.java'),
-  };
-  const testClass = {
-    name: 'EventCollectionTest',
-    packageName: 'com.example.betting',
-    path: path.join(serviceRoot, 'src/test/java/com/example/betting/EventCollectionTest.java'),
-  };
-  const [productionSource, testSource] = await Promise.all([
-    readFile(productionClass.path, 'utf8'),
-    readFile(testClass.path, 'utf8'),
-  ]);
+Given('both Java services have a collection controller with a test', async function () {
+  const services = [
+    {
+      name: 'backend',
+      serviceRoot: path.join(root, 'backend'),
+      productionClass: {
+        name: 'EventController',
+        expectedPackageName: 'com.example.betting.controllers',
+        endpoint: '/api/events',
+      },
+      testClass: {
+        name: 'EventCollectionTest',
+        expectedPackageName: 'com.example.betting.controllers',
+      },
+    },
+    {
+      name: 'mock F1 service',
+      serviceRoot: path.join(root, 'mock-f1-service'),
+      productionClass: {
+        name: 'SessionController',
+        expectedPackageName: 'com.example.mockf1.controllers',
+        endpoint: '/api/sessions',
+      },
+      testClass: {
+        name: 'SessionCollectionTest',
+        expectedPackageName: 'com.example.mockf1.controllers',
+      },
+    },
+  ];
 
-  assert.match(productionSource, /class EventController\b/, 'Selected production class must exist');
-  assert.match(productionSource, /@GetMapping\("\/api\/events"\)/,
-    'Selected production class must own the event collection endpoint');
-  assert.match(testSource, /class EventCollectionTest\b/, 'Selected production-class test must exist');
-  assert.match(testSource, /get\("\/api\/events"\)/,
-    'Selected test must exercise the production class event endpoint');
+  for (const service of services) {
+    const [productionClass, testClass] = await Promise.all([
+      locateClass(path.join(service.serviceRoot, 'src/main/java'), service.productionClass.name),
+      locateClass(path.join(service.serviceRoot, 'src/test/java'), service.testClass.name),
+    ]);
+    const [productionSource, testSource] = await Promise.all([
+      readFile(productionClass.path, 'utf8'),
+      readFile(testClass.path, 'utf8'),
+    ]);
+    assert.match(productionSource, new RegExp(`class ${service.productionClass.name}\\b`),
+      `${service.name} collection controller must exist`);
+    assert.ok(productionSource.includes(service.productionClass.endpoint),
+      `${service.name} controller must expose ${service.productionClass.endpoint}`);
+    assert.match(testSource, new RegExp(`class ${service.testClass.name}\\b`),
+      `${service.name} collection controller test must exist`);
+    assert.ok(testSource.includes(`get("${service.productionClass.endpoint}")`),
+      `${service.name} test must exercise ${service.productionClass.endpoint}`);
+    service.preparedProductionClass = productionClass;
+    service.preparedTestClass = testClass;
+  }
 
-  this.javaServiceFixture = {
-    serviceRoot,
-    productionClass,
-    testClass,
-  };
+  this.javaServiceFixture = { services };
 });
 
-When('a developer locates the class and its test', async function () {
+When('a developer locates each controller and its test', async function () {
   const fixture = this.javaServiceFixture;
-  assert.ok(fixture, 'Java service fixture must be prepared by the Given step');
-  const [productionClass, testClass] = await Promise.all([
-    locateClass(path.join(fixture.serviceRoot, 'src/main/java'), fixture.productionClass.name),
-    locateClass(path.join(fixture.serviceRoot, 'src/test/java'), fixture.testClass.name),
+  assert.ok(fixture?.services, 'Java service fixtures must be prepared by the Given step');
+  for (const service of fixture.services) {
+    [service.discoveredProductionClass, service.discoveredTestClass] = await Promise.all([
+      locateClass(path.join(service.serviceRoot, 'src/main/java'), service.productionClass.name),
+      locateClass(path.join(service.serviceRoot, 'src/test/java'), service.testClass.name),
+    ]);
+  }
+});
+
+Then('each controller and test are in the matching controllers package', function () {
+  const fixture = this.javaServiceFixture;
+  assert.ok(fixture?.services, 'Located Java service fixtures must be available');
+  const actual = fixture.services.flatMap((service) => [
+    { service: service.name, class: service.discoveredProductionClass.name,
+      packageName: service.discoveredProductionClass.packageName },
+    { service: service.name, class: service.discoveredTestClass.name,
+      packageName: service.discoveredTestClass.packageName },
   ]);
-  fixture.discoveredProductionClass = productionClass;
-  fixture.discoveredTestClass = testClass;
+  const expected = fixture.services.flatMap((service) => [
+    { service: service.name, class: service.productionClass.name,
+      packageName: service.productionClass.expectedPackageName },
+    { service: service.name, class: service.testClass.name,
+      packageName: service.testClass.expectedPackageName },
+  ]);
+  assert.deepEqual(actual, expected, 'Each controller and test must use its service controllers package');
 });
