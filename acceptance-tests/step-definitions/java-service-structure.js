@@ -164,6 +164,43 @@ Given('either service is running', async function () {
   this.documentationService = service;
 });
 
+Given('a client sends a previously invalid request to an existing endpoint', function () {
+  const suite = this.runtimeSuite;
+  assert.ok(suite?.backendUrl && suite?.mockUrl,
+    'Acceptance lifecycle must provide both running service URLs');
+  const expectedBaseline = {
+    status: 400,
+    contentType: 'application/json',
+    envelopeKeys: ['data', 'error'],
+    data: null,
+    error: {
+      status: 400,
+      name: 'ValidationError',
+      message: 'Invalid collection parameter',
+      details: {},
+    },
+  };
+  this.invalidCompatibilityRequests = [
+    {
+      serviceName: 'backend',
+      baseUrl: suite.backendUrl,
+      method: 'GET',
+      path: '/api/events?pagination[page]=0',
+      expectedBaseline,
+    },
+    {
+      serviceName: 'mock F1 service',
+      baseUrl: suite.mockUrl,
+      method: 'GET',
+      path: '/api/sessions?pagination[page]=0',
+      expectedBaseline,
+    },
+  ].map((request) => ({
+    ...request,
+    url: new URL(request.path, request.baseUrl).href,
+  }));
+});
+
 Given('a client uses an existing supported service endpoint', function () {
   const suite = this.runtimeSuite;
   assert.ok(suite?.backendUrl && suite?.mockUrl,
