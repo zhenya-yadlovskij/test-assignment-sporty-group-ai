@@ -48,7 +48,7 @@ For each pending step, use the existing acceptance runner: establish the failing
 - [x] 4.9 Test failures: implement the failing-test setup step — red → green → commit.
 - [x] 4.10 Test failures: implement the full-test action step — red → green → commit.
 - [x] 4.11 Test failures: implement the nonzero failure reporting assertion — red → green → commit.
-- [ ] 4.12 Smoke: implement the running services and dependencies setup step — red → green → commit.
+- [x] 4.12 Smoke: implement the running services and dependencies setup step — red → green → commit.
 - [ ] 4.13 Smoke: resolve and implement safe dedicated smoke-data provisioning without mutating unrelated data — red → green → commit.
 - [ ] 4.14 Smoke: implement the smoke-script action step — red → green → commit.
 - [ ] 4.15 Smoke: implement discovery, single-bet placement, and settlement scenario checks — red → green → commit.

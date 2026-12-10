@@ -8,13 +8,46 @@ import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { load } from 'cheerio';
 import { inspectDatabase } from '../support/database.js';
+import { BettingBackend } from '../support/pages/betting-backend.js';
+import { MockF1Service } from '../support/pages/mock-f1-service.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const execFileAsync = promisify(execFile);
 const expectedDatabase = 'f1_betting_test';
+const expectedSmokeDatabase = 'f1_acceptance';
 const defaultDatabaseUrl = 'jdbc:postgresql://127.0.0.1:5432/f1_betting_test';
 const failureFixturePackage = 'com.example.betting.services';
 const failureFixtureDirectory = path.join(root, 'backend/src/test/java/com/example/betting/services');
+
+Given('both services and their dependencies are running', async function () {
+  const suite = this.runtimeSuite;
+  assert.ok(suite?.backendUrl && suite?.mockUrl && suite?.database,
+    'The acceptance runtime must provide both services and their database');
+  assert.equal(suite.database.database, expectedSmokeDatabase,
+    `The smoke scenario may inspect only the disposable ${expectedSmokeDatabase} database`);
+  assert.equal(process.env.ACCEPTANCE_BACKEND_URL, suite.backendUrl,
+    'The backend endpoint must match the acceptance runtime');
+  assert.equal(process.env.ACCEPTANCE_MOCK_F1_URL, suite.mockUrl,
+    'The mock endpoint must match the acceptance runtime');
+
+  const [backendResponse, mockResponse, databaseIdentity] = await Promise.all([
+    new BettingBackend(suite.backendUrl).sessionCollection(),
+    new MockF1Service(suite.mockUrl).sessionCollection(),
+    inspectDatabase(suite.database),
+  ]);
+  assert.equal(backendResponse.status, 200, 'Backend event collection must be ready');
+  assert.equal(mockResponse.status, 200, 'Mock session collection must be ready');
+  assert.equal(databaseIdentity.database, expectedSmokeDatabase,
+    `PostgreSQL must confirm the disposable ${expectedSmokeDatabase} database`);
+
+  this.smokeTestConfiguration = {
+    backendUrl: suite.backendUrl,
+    mockUrl: suite.mockUrl,
+    database: { ...suite.database },
+  };
+  this.smokeServiceEndpoints = { backendUrl: suite.backendUrl, mockUrl: suite.mockUrl };
+  this.smokeDatabaseIdentity = databaseIdentity;
+});
 
 Given('at least one test fails', async function () {
   for (let attempt = 0; attempt < 5; attempt += 1) {
