@@ -166,26 +166,75 @@ Given('either service is running', async function () {
 
 Given('a client uses an existing supported service endpoint', function () {
   const suite = this.runtimeSuite;
-  assert.ok(suite?.backendUrl, 'Acceptance lifecycle must provide the running backend URL');
-  const service = {
-    serviceName: 'backend',
-    baseUrl: suite.backendUrl,
-    method: 'GET',
-    path: '/api/events',
-  };
-  this.compatibilityRequest = {
-    ...service,
-    url: new URL(service.path, service.baseUrl).href,
-    expectedBaseline: {
-      status: 200,
-      contentType: 'application/json',
-      envelopeKeys: ['data', 'meta'],
-      dataType: 'array',
-      firstEventFields: ['id', 'endTime', 'market'],
-      paginationPath: 'meta.pagination',
-      paginationFields: ['page', 'pageSize', 'pageCount', 'total'],
-      defaultPagination: { page: 1, pageSize: 25 },
+  assert.ok(suite?.backendUrl && suite?.mockUrl,
+    'Acceptance lifecycle must provide both running service URLs');
+  const definitions = [
+    {
+      serviceName: 'backend',
+      baseUrl: suite.backendUrl,
+      method: 'GET',
+      path: '/api/events',
+      expectedBaseline: {
+        status: 200,
+        contentType: 'application/json',
+        envelopeKeys: ['data', 'meta'],
+        dataType: 'array',
+        firstRecordFields: ['id', 'endTime', 'market'],
+        paginationPath: 'meta.pagination',
+        paginationFields: ['page', 'pageSize', 'pageCount', 'total'],
+        defaultPagination: { page: 1, pageSize: 25 },
+      },
     },
+    {
+      serviceName: 'mock F1 service',
+      baseUrl: suite.mockUrl,
+      method: 'GET',
+      path: '/api/sessions',
+      expectedBaseline: {
+        status: 200,
+        contentType: 'application/json',
+        envelopeKeys: ['data', 'meta'],
+        dataType: 'array',
+        firstRecordFields: ['id', 'endTime', 'sessionType', 'year', 'country', 'participants'],
+        paginationPath: 'meta.pagination',
+        paginationFields: ['page', 'pageSize', 'pageCount', 'total'],
+        defaultPagination: { page: 1, pageSize: 25 },
+      },
+    },
+  ];
+  this.compatibilityRequests = definitions.map((definition) => ({
+    ...definition,
+    url: new URL(definition.path, definition.baseUrl).href,
+  }));
+  this.compatibilityRequest = this.compatibilityRequests.find((request) => request.serviceName === 'backend');
+});
+
+When('the client sends a previously supported request', async function () {
+  const request = this.compatibilityRequest;
+  const suite = this.runtimeSuite;
+  assert.ok(request && suite?.backendUrl, 'Given and lifecycle hooks must provide the request and running backend');
+  assert.equal(request.serviceName, 'backend');
+  assert.equal(request.method, 'GET');
+  assert.equal(request.path, '/api/events');
+  const expectedUrl = new URL(request.path, suite.backendUrl);
+  assert.equal(new URL(request.url).origin, expectedUrl.origin,
+    'Compatibility request must use the lifecycle-owned backend');
+  assert.equal(request.url, expectedUrl.href, 'Compatibility request must target the selected backend endpoint');
+
+  const response = await fetch(request.url, {
+    method: request.method,
+    headers: { Accept: 'application/json' },
+    signal: AbortSignal.timeout(10_000),
+  });
+  const headers = {
+    contentType: response.headers.get('content-type'),
+  };
+  const cacheControl = response.headers.get('cache-control');
+  if (cacheControl !== null) headers.cacheControl = cacheControl;
+  this.compatibilityResponse = {
+    status: response.status,
+    headers,
+    body: await response.text(),
   };
 });
 
