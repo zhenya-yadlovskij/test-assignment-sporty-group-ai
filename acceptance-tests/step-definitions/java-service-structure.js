@@ -37,6 +37,41 @@ async function classMajorVersion(classFilePath) {
   return bytes.readUInt16BE(6);
 }
 
+async function backendPortConfiguration() {
+  const resourcesRoot = path.join(root, 'backend/src/main/resources');
+  const available = new Set(await readdir(resourcesRoot));
+  const configurationName = ['application.yml', 'application.yaml', 'application.properties']
+    .find((name) => available.has(name));
+  assert.ok(configurationName, `Backend must have application.properties, application.yml, or application.yaml under ${resourcesRoot}`);
+  const configurationPath = path.join(resourcesRoot, configurationName);
+  const source = await readFile(configurationPath, 'utf8');
+
+  let mapping;
+  if (configurationName.endsWith('.properties')) {
+    mapping = source.match(/^\s*server\.port\s*=\s*["']?(\$\{\s*BACKEND_PORT\s*:\s*([^}\s]+)\s*\})["']?\s*(?:#.*)?$/m);
+  } else {
+    const lines = source.split(/\r?\n/);
+    for (let index = 0; index < lines.length; index += 1) {
+      const server = lines[index].match(/^([ \t]*)server\s*:\s*(?:#.*)?$/);
+      if (!server) continue;
+      const serverIndent = server[1].length;
+      for (let child = index + 1; child < lines.length; child += 1) {
+        const line = lines[child];
+        if (line.trim() && line.match(/^[ \t]*/)[0].length <= serverIndent) break;
+        const port = line.match(/^[ \t]+port\s*:\s*["']?(\$\{\s*BACKEND_PORT\s*:\s*([^}\s]+)\s*\})["']?\s*(?:#.*)?$/);
+        if (port) {
+          mapping = port;
+          break;
+        }
+      }
+      if (mapping) break;
+    }
+  }
+  assert.ok(mapping,
+    `${configurationPath} must map server.port to the \${BACKEND_PORT:8080} environment placeholder`);
+  return { configurationPath, placeholder: mapping[1], defaultValue: mapping[2] };
+}
+
 Given('Java 25 is available to the local workflows', async function () {
   let result;
   try {
@@ -52,6 +87,21 @@ Given('Java 25 is available to the local workflows', async function () {
   assert.equal(Number(version[1]), 25,
     `Local workflows require Java 25; "java -version" reported major version ${version[1]}`);
   this.localJavaVersion = versionOutput.trim();
+});
+
+Given('a service has an existing environment variable override', async function () {
+  const configuration = await backendPortConfiguration();
+  assert.equal(configuration.placeholder, '${BACKEND_PORT:8080}',
+    `Backend ${configuration.configurationPath} must preserve the pre-migration port default`);
+  this.environmentOverride = {
+    service: 'backend',
+    configurationPath: configuration.configurationPath,
+    environmentKey: 'BACKEND_PORT',
+    environmentValue: '0',
+    springProperty: 'server.port',
+    preMigrationDefault: configuration.defaultValue,
+    preMigrationValue: configuration.defaultValue,
+  };
 });
 
 Given('a handwritten Java class uses Lombok annotations', async function () {
