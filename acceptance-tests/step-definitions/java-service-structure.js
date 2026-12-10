@@ -72,6 +72,30 @@ async function backendPortConfiguration() {
   return { configurationPath, placeholder: mapping[1], defaultValue: mapping[2] };
 }
 
+function yamlPropertyValue(source, propertyPath) {
+  const parents = [];
+  for (const line of source.split(/\r?\n/)) {
+    if (/^\s*---\s*$/.test(line)) {
+      parents.length = 0;
+      continue;
+    }
+    const entry = line.match(/^([ \t]*)([A-Za-z0-9_-]+)\s*:\s*(.*?)\s*$/);
+    if (!entry || /^\s*#/.test(line)) continue;
+    const indentation = entry[1].length;
+    while (parents.length && parents.at(-1).indentation >= indentation) parents.pop();
+    const currentPath = [...parents.map((parent) => parent.key), entry[2]];
+    const value = entry[3];
+    if (value) {
+      if (currentPath.join('.') !== propertyPath) continue;
+      if ((value.startsWith('"') && value.endsWith('"')) ||
+          (value.startsWith("'") && value.endsWith("'"))) return value.slice(1, -1);
+      return value;
+    }
+    parents.push({ key: entry[2], indentation });
+  }
+  return undefined;
+}
+
 Given('Java 25 is available to the local workflows', async function () {
   let result;
   try {
@@ -138,6 +162,81 @@ When('the service starts with that override and YAML configuration',
     override.mockUrl = mockUrl;
     process.env.ACCEPTANCE_BACKEND_URL = backendUrl;
     process.env.ACCEPTANCE_MOCK_F1_URL = mockUrl;
+  });
+
+Then('the configured value matches the value used before the migration',
+  { timeout: 45_000 }, async function () {
+    const override = this.environmentOverride;
+    assert.ok(override, 'Given must prepare the pre-migration backend override');
+    assert.equal(override.environmentKey, 'BACKEND_PORT');
+    assert.equal(override.environmentValue, '0');
+    assert.equal(override.springProperty, 'server.port');
+    assert.equal(override.preMigrationDefault, '8080');
+    assert.equal(override.preMigrationValue, '8080');
+
+    const services = [
+      { name: 'backend', serviceRoot: path.join(root, 'backend') },
+      { name: 'mock F1 service', serviceRoot: path.join(root, 'mock-f1-service') },
+    ];
+    const yamlSources = new Map();
+    for (const service of services) {
+      const resourcesRoot = path.join(service.serviceRoot, 'src/main/resources');
+      const resources = await readdir(resourcesRoot);
+      assert.ok(!resources.includes('application.properties'),
+        `${service.name} old application.properties must be absent after migration`);
+      const profileFiles = resources.filter((name) =>
+        /^application-.+\.(?:properties|ya?ml)$/.test(name));
+      assert.deepEqual(profileFiles, [],
+        `${service.name} must not introduce profile-specific configuration absent from the pre-migration baseline`);
+      const yamlName = ['application.yml', 'application.yaml'].find((name) => resources.includes(name));
+      assert.ok(yamlName, `${service.name} must have an active application.yml or application.yaml`);
+      service.yamlPath = path.join(resourcesRoot, yamlName);
+      yamlSources.set(service.name, await readFile(service.yamlPath, 'utf8'));
+    }
+
+    const backendYaml = yamlSources.get('backend');
+    const backendMappings = [
+      ['server.port', `\${BACKEND_PORT:${override.preMigrationDefault}}`],
+      ['spring.datasource.url', '${DATABASE_URL:jdbc:postgresql://localhost:5432/f1_betting}'],
+      ['spring.datasource.username', '${DATABASE_USER:f1}'],
+      ['spring.datasource.password', '${DATABASE_PASSWORD:f1}'],
+      ['f1.service.base-url', '${F1_SERVICE_URL:http://localhost:8081}'],
+    ];
+    for (const [property, expectedValue] of backendMappings) {
+      assert.equal(yamlPropertyValue(backendYaml, property), expectedValue,
+        `Backend YAML ${property} must preserve its former properties placeholder and default`);
+    }
+    assert.equal(yamlPropertyValue(yamlSources.get('mock F1 service'), 'server.port'),
+      '${MOCK_F1_PORT:8081}', 'Mock YAML server.port must preserve its former properties placeholder and default');
+
+    for (const service of services) {
+      const yaml = yamlSources.get(service.name);
+      for (const profileProperty of [
+        'spring.profiles.active',
+        'spring.profiles.default',
+        'spring.config.activate.on-profile',
+      ]) {
+        assert.equal(yamlPropertyValue(yaml, profileProperty), undefined,
+          `${service.name} YAML must not introduce ${profileProperty} behavior absent from the baseline`);
+      }
+    }
+
+    const suite = this.runtimeSuite;
+    assert.ok(suite?.backendUrl && suite?.mockUrl,
+      'Lifecycle-owned backend and mock endpoints must remain available');
+    assert.equal(override.startedUrl, suite.backendUrl, 'Recorded backend URL must belong to SuiteLifecycle');
+    assert.equal(override.mockUrl, suite.mockUrl, 'Recorded mock URL must belong to SuiteLifecycle');
+    assert.equal(Number(new URL(override.startedUrl).port), override.boundPort,
+      'Backend URL must use the recorded bound port');
+    assert.ok(override.boundPort > 0, 'BACKEND_PORT=0 must resolve to an ephemeral nonzero port');
+
+    for (const [service, endpoint] of [
+      ['backend', new URL('/api/events', override.startedUrl)],
+      ['mock F1 service', new URL('/api/sessions', override.mockUrl)],
+    ]) {
+      const response = await fetch(endpoint, { signal: AbortSignal.timeout(10_000) });
+      assert.equal(response.status, 200, `${service} must respond successfully through its lifecycle-owned URL`);
+    }
   });
 
 Given('a handwritten Java class uses Lombok annotations', async function () {
