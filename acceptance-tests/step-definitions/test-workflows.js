@@ -1,7 +1,13 @@
-import { Given } from '@cucumber/cucumber';
+import { Given, When } from '@cucumber/cucumber';
+import { execFile } from 'node:child_process';
 import assert from 'node:assert/strict';
+import path from 'node:path';
+import { promisify } from 'node:util';
+import { fileURLToPath } from 'node:url';
 import { inspectDatabase } from '../support/database.js';
 
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const execFileAsync = promisify(execFile);
 const expectedDatabase = 'f1_betting_test';
 const defaultDatabaseUrl = 'jdbc:postgresql://127.0.0.1:5432/f1_betting_test';
 
@@ -52,4 +58,53 @@ Given('the dedicated test database remains from an earlier test run', async func
     password,
   };
   this.testDatabaseIdentity = identity;
+});
+
+When('a developer runs the full test script again', { timeout: 910_000 }, async function () {
+  const configuration = this.testDatabaseConfiguration;
+  assert.ok(configuration, 'The dedicated test database Given must establish the script configuration');
+
+  const scriptPath = path.join(root, 'scripts/test-all.sh');
+  const timeoutMs = 900_000;
+  const environment = {
+    ...process.env,
+    TEST_DATABASE_URL: configuration.jdbcUrl,
+    TEST_DATABASE_USER: configuration.user,
+    TEST_DATABASE_PASSWORD: configuration.password,
+  };
+  // The full test workflow must consume only its dedicated test-database settings.
+  delete environment.DATABASE_URL;
+
+  const result = {
+    scriptPath,
+    timeoutMs,
+    exitCode: null,
+    stdout: '',
+    stderr: '',
+    spawnError: null,
+    signal: null,
+    timedOut: false,
+  };
+  try {
+    const execution = await execFileAsync(scriptPath, [], {
+      cwd: root,
+      encoding: 'utf8',
+      timeout: timeoutMs,
+      maxBuffer: 20 * 1024 * 1024,
+      env: environment,
+    });
+    result.exitCode = 0;
+    result.stdout = execution.stdout;
+    result.stderr = execution.stderr;
+  } catch (error) {
+    result.exitCode = Number.isInteger(error.code) ? error.code : null;
+    result.stdout = error.stdout ?? '';
+    result.stderr = error.stderr ?? '';
+    result.signal = error.signal ?? null;
+    result.timedOut = Boolean(error.killed) || error.code === 'ETIMEDOUT';
+    if (error.pid === undefined) {
+      result.spawnError = { code: error.code ?? null, message: error.message };
+    }
+  }
+  this.fullTestScriptResult = result;
 });
