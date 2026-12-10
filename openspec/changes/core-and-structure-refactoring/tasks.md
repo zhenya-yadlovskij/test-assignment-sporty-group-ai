@@ -8,7 +8,7 @@
 For each pending step, use the existing acceptance runner: establish the failing or pending step, implement the smallest behavior needed, make it pass, and commit the code-zone work before the next cycle. Delegate acceptance steps to senior-qa and source work to senior-dev.
 
 - [x] 2.1 Package structure: implement the step establishing a production class and its test — red → green → commit.
-- [ ] 2.2 Package structure: implement the step locating that class and test — red → green → commit.
+- [x] 2.2 Package structure: implement the step locating that class and test — red → green → commit.
 - [ ] 2.3 Package structure: implement the mirrored-package assertion and move both services' handwritten code and tests into applicable layers without changing scanning or transactional behavior — red → green → commit.
 - [ ] 2.4 Java 25: implement the step establishing Java 25 availability — red → green → commit.
 - [ ] 2.5 Java 25: implement the step building, testing, and starting both services with defaults — red → green → commit.
