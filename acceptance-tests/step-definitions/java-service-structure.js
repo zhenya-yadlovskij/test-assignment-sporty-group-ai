@@ -147,6 +147,23 @@ Given('the OpenAPI contract for either service', async function () {
   this.openApiContract = contract;
 });
 
+Given('either service is running', async function () {
+  const suite = this.runtimeSuite;
+  assert.ok(suite?.backendUrl, 'Acceptance lifecycle must provide the running backend URL');
+  const service = { name: 'backend', baseUrl: suite.backendUrl };
+  let response;
+  try {
+    response = await fetch(new URL('/', service.baseUrl), {
+      signal: AbortSignal.timeout(5_000),
+    });
+  } catch (error) {
+    assert.fail(`Lifecycle-owned ${service.name} did not respond to a readiness request: ${error.message}`);
+  }
+  assert.ok(response.status >= 100 && response.status < 600,
+    `Lifecycle-owned ${service.name} did not return an HTTP response`);
+  this.documentationService = service;
+});
+
 When('a developer builds that service', { timeout: 600_000 }, async function () {
   const contract = this.openApiContract;
   assert.ok(contract, 'Given must locate an OpenAPI contract before the service build');

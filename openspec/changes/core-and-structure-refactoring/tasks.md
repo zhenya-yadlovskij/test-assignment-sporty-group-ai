@@ -25,7 +25,7 @@ For each pending step, use the existing acceptance runner: establish the failing
 - [x] 3.1 Generation: establish a minimal version-controlled backend OpenAPI contract and implement the step locating it — red → green → commit.
 - [x] 3.2 Generation: implement the service-build step — red → green → commit.
 - [x] 3.3 Generation: implement the generated-interface and DTO assertion; add the mock contract, complete both version-controlled contracts, build generation, and controller adapters without manual generated-source edits — red → green → commit.
-- [ ] 3.4 Swagger: implement the step establishing either running service — red → green → commit.
+- [x] 3.4 Swagger: implement the step establishing either running service — red → green → commit.
 - [ ] 3.5 Swagger: implement the step opening its documentation — red → green → commit.
 - [ ] 3.6 Swagger: implement the maintained-contract availability assertion for both services — red → green → commit.
 - [ ] 3.7 Compatibility: implement the step establishing an existing supported endpoint — red → green → commit.
