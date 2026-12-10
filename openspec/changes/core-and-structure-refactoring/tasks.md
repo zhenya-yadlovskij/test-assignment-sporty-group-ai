@@ -41,7 +41,7 @@ For each pending step, use the existing acceptance runner: establish the failing
 - [x] 4.2 Startup: implement the build-and-start action step — red → green → commit.
 - [x] 4.3 Startup: implement the PostgreSQL and both-services running assertion; provide the script with readiness and safe resource ownership checks — red → green → commit.
 - [x] 4.4 Startup: implement the assertion that Java services remain running after script exit — red → green → commit.
-- [ ] 4.5 Full tests: implement the retained dedicated test-database setup step — red → green → commit.
+- [x] 4.5 Full tests: implement the retained dedicated test-database setup step — red → green → commit.
 - [ ] 4.6 Full tests: implement the repeat full-test action step — red → green → commit.
 - [ ] 4.7 Full tests: implement the assertion that all tests including integration tests execute; add safe dedicated database provisioning and retention — red → green → commit.
 - [ ] 4.8 Full tests: implement the assertion that earlier test data cannot affect results, including failure cleanup or isolation — red → green → commit.
