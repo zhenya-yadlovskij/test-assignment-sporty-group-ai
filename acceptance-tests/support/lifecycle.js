@@ -30,7 +30,14 @@ export class SuiteLifecycle {
     });
   }
 
-  async start({ startBackend = true, deterministicOdds = false, pastSessionFixture = false, unfinishedSessionFixture = false, threeSessionFixture = false } = {}) {
+  async start({
+    startBackend = true,
+    deterministicOdds = false,
+    pastSessionFixture = false,
+    unfinishedSessionFixture = false,
+    threeSessionFixture = false,
+    backendEnvironment = {},
+  } = {}) {
     try {
       await this.build({ deterministicOdds, pastSessionFixture, unfinishedSessionFixture, threeSessionFixture });
       this.containerAttempted = true;
@@ -65,7 +72,7 @@ export class SuiteLifecycle {
       this.mockUrl = await this.startJava(mockJar, {
         MOCK_F1_PORT: '0',
       });
-      if (startBackend) await this.startBackend(this.mockUrl, { deterministicOdds });
+      if (startBackend) await this.startBackend(this.mockUrl, { deterministicOdds, backendEnvironment });
       return { mockUrl: this.mockUrl, backendUrl: this.backendUrl };
     } catch (error) {
       try {
@@ -77,7 +84,7 @@ export class SuiteLifecycle {
     }
   }
 
-  async startBackend(mockUrl, { deterministicOdds = false } = {}) {
+  async startBackend(mockUrl, { deterministicOdds = false, backendEnvironment = {} } = {}) {
     if (this.backendStartAttempted) throw new Error('Suite backend has already been started or attempted');
     if (!this.database || !mockUrl) throw new Error('Backend database and mock endpoint are required');
     this.backendStartAttempted = true;
@@ -88,6 +95,7 @@ export class SuiteLifecycle {
       DATABASE_USER: this.database.user,
       DATABASE_PASSWORD: this.database.password,
       F1_SERVICE_URL: mockUrl,
+      ...backendEnvironment,
     });
     return this.backendUrl;
   }

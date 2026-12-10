@@ -104,6 +104,42 @@ Given('a service has an existing environment variable override', async function 
   };
 });
 
+When('the service starts with that override and YAML configuration',
+  { timeout: 360_000 }, async function () {
+    const override = this.environmentOverride;
+    assert.ok(override, 'Given must prepare the backend environment override');
+    assert.equal(override.service, 'backend');
+    assert.equal(override.environmentKey, 'BACKEND_PORT');
+    assert.equal(override.environmentValue, '0');
+    assert.equal(override.springProperty, 'server.port');
+
+    const suite = this.runtimeSuite;
+    assert.ok(suite?.backendUrl && suite?.mockUrl && suite?.database,
+      'Scenario hooks must provide both services and the owned temporary PostgreSQL');
+    const resourcesRoot = path.join(root, 'backend/src/main/resources');
+    const available = new Set(await readdir(resourcesRoot));
+    const yamlConfiguration = ['application.yml', 'application.yaml']
+      .find((name) => available.has(name));
+    assert.ok(yamlConfiguration,
+      `Backend YAML configuration is required under ${resourcesRoot} before restarting with the override`);
+
+    await suite.stop();
+    const { mockUrl, backendUrl } = await suite.start({
+      backendEnvironment: { [override.environmentKey]: override.environmentValue },
+    });
+    assert.ok(backendUrl, 'Backend must start with the configured environment override');
+    const boundPort = Number(new URL(backendUrl).port);
+    assert.ok(Number.isInteger(boundPort) && boundPort > 0,
+      `Backend must bind an ephemeral port; received ${backendUrl}`);
+
+    override.yamlConfigurationPath = path.join(resourcesRoot, yamlConfiguration);
+    override.startedUrl = backendUrl;
+    override.boundPort = boundPort;
+    override.mockUrl = mockUrl;
+    process.env.ACCEPTANCE_BACKEND_URL = backendUrl;
+    process.env.ACCEPTANCE_MOCK_F1_URL = mockUrl;
+  });
+
 Given('a handwritten Java class uses Lombok annotations', async function () {
   const targets = [
     {
