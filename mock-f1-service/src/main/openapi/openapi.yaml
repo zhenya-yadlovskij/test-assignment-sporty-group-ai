@@ -1,0 +1,185 @@
+openapi: 3.0.3
+info:
+  title: Mock F1 Service API
+  version: 1.0.0
+  description: Contract for the independently runnable mock F1 session service.
+servers:
+  - url: /
+tags:
+  - name: Sessions
+paths:
+  /api/sessions:
+    get:
+      tags: [Sessions]
+      operationId: getSessions
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/SessionType'
+        - $ref: '#/components/parameters/Year'
+        - $ref: '#/components/parameters/Country'
+      responses:
+        '200':
+          description: Session collection
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionCollection'
+            text/html:
+              schema:
+                $ref: '#/components/schemas/SessionCollection'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+  /api/sessions/{id}:
+    get:
+      tags: [Sessions]
+      operationId: getSession
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Session details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionResponse'
+            text/html:
+              schema:
+                $ref: '#/components/schemas/SessionResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+components:
+  parameters:
+    Page:
+      name: pagination[page]
+      in: query
+      required: false
+      schema:
+        type: string
+    PageSize:
+      name: pagination[pageSize]
+      in: query
+      required: false
+      schema:
+        type: string
+    SessionType:
+      name: filters[sessionType][$eq]
+      in: query
+      required: false
+      schema:
+        type: string
+    Year:
+      name: filters[year][$eq]
+      in: query
+      required: false
+      schema:
+        type: string
+    Country:
+      name: filters[country][$eq]
+      in: query
+      required: false
+      schema:
+        type: string
+  responses:
+    ValidationError:
+      description: Invalid collection parameter
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    NotFoundError:
+      description: Session not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+  schemas:
+    SessionCollection:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Session'
+        meta:
+          $ref: '#/components/schemas/CollectionMeta'
+    SessionResponse:
+      type: object
+      properties:
+        data:
+          $ref: '#/components/schemas/Session'
+        meta:
+          type: object
+          additionalProperties: true
+    Session:
+      type: object
+      properties:
+        id:
+          type: string
+        endTime:
+          type: string
+          nullable: true
+        sessionType:
+          type: string
+          nullable: true
+        year:
+          type: integer
+          nullable: true
+        country:
+          type: string
+          nullable: true
+        participants:
+          type: array
+          nullable: true
+          items:
+            $ref: '#/components/schemas/Participant'
+    Participant:
+      type: object
+      properties:
+        name:
+          type: string
+        number:
+          type: integer
+          nullable: true
+    CollectionMeta:
+      type: object
+      properties:
+        pagination:
+          $ref: '#/components/schemas/Pagination'
+    Pagination:
+      type: object
+      properties:
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        pageCount:
+          type: integer
+        total:
+          type: integer
+    ErrorEnvelope:
+      type: object
+      properties:
+        data:
+          type: object
+          nullable: true
+        error:
+          $ref: '#/components/schemas/ApiError'
+    ApiError:
+      type: object
+      properties:
+        status:
+          type: integer
+        name:
+          type: string
+        message:
+          type: string
+        details:
+          type: object
+          additionalProperties: true

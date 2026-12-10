@@ -4,6 +4,7 @@ import com.example.betting.clients.F1SessionClient;
 import com.example.betting.repositories.MarketQuoteRepository;
 import com.example.betting.repositories.SessionOutcomeRepository;
 import com.example.betting.exceptions.InvalidBetException;
+import com.example.betting.generated.api.EventsApi;
 
 import java.util.List;
 import java.util.Objects;
@@ -13,17 +14,17 @@ import java.util.LinkedHashMap;
 import java.util.Set;
 import jakarta.servlet.http.HttpServletRequest;
 
-import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ExceptionHandler;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.MediaType;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.client.RestClientException;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 @RestController
-public class EventController {
+public class EventController implements EventsApi {
     private static final Set<String> ALLOWED_PARAMETERS = Set.of(
             "filters[sessionType][$eq]", "filters[year][$eq]", "filters[country][$eq]",
             "pagination[page]", "pagination[pageSize]");
@@ -42,14 +43,10 @@ public class EventController {
         this.outcomes = outcomes;
     }
 
-    @GetMapping("/api/events")
-    EventCollection events(
-            @RequestParam(name = "filters[sessionType][$eq]", required = false) String sessionType,
-            @RequestParam(name = "filters[year][$eq]", required = false) Integer year,
-            @RequestParam(name = "filters[country][$eq]", required = false) String country,
-            @RequestParam(name = "pagination[page]", required = false) String pageValue,
-            @RequestParam(name = "pagination[pageSize]", required = false) String pageSizeValue,
-            HttpServletRequest request) {
+    @Override
+    public ResponseEntity<com.example.betting.generated.dto.EventCollection> getEvents(
+            String sessionType, Integer year, String country, String pageValue, String pageSizeValue) {
+        HttpServletRequest request = ((ServletRequestAttributes) RequestContextHolder.currentRequestAttributes()).getRequest();
         if (request.getParameterMap().entrySet().stream()
                 .anyMatch(entry -> !ALLOWED_PARAMETERS.contains(entry.getKey()) || entry.getValue().length != 1)) {
             throw new InvalidBetException("Unsupported or repeated collection parameter");
@@ -68,15 +65,37 @@ public class EventController {
         int from = (int) Math.min(start, total);
         int to = (int) Math.min(start + pageSize, total);
         var meta = new F1SessionClient.Meta(new F1SessionClient.Pagination(page, pageSize, pageCount, total));
-        return new EventCollection(filtered.subList(from, to).stream().map(session -> new Event(
-                session.id(), session.endTime(), session.sessionType(), session.year(), session.country(),
-                outcomes.isSettled(session.id()),
-                session.participants() == null ? List.of() : session.participants().stream()
-                        .map(participant -> {
-                            var quote = quotes.issue(session.id(), participant.number());
-                            return new Driver(participant.name(), participant.number(), quote.id(), quote.odds());
-                        }).toList()
-        )).toList(), meta);
+        var apiEvents = filtered.subList(from, to).stream().map(session -> {
+            var event = new com.example.betting.generated.dto.Event();
+            event.setId(session.id());
+            event.setEndTime(session.endTime());
+            event.setSessionType(session.sessionType());
+            event.setYear(session.year());
+            event.setCountry(session.country());
+            event.setSettled(outcomes.isSettled(session.id()));
+            event.setMarket(session.participants() == null ? List.of() : session.participants().stream()
+                    .map(participant -> {
+                        var quote = quotes.issue(session.id(), participant.number());
+                        var driver = new com.example.betting.generated.dto.Driver();
+                        driver.setName(participant.name());
+                        driver.setNumber(participant.number());
+                        driver.setQuoteId(quote.id());
+                        driver.setOdds(quote.odds());
+                        return driver;
+                    }).toList());
+            return event;
+        }).toList();
+        var pagination = new com.example.betting.generated.dto.Pagination();
+        pagination.setPage(page);
+        pagination.setPageSize(pageSize);
+        pagination.setPageCount(pageCount);
+        pagination.setTotal(total);
+        var collectionMeta = new com.example.betting.generated.dto.CollectionMeta();
+        collectionMeta.setPagination(pagination);
+        var response = new com.example.betting.generated.dto.EventCollection();
+        response.setData(apiEvents);
+        response.setMeta(collectionMeta);
+        return ResponseEntity.ok(response);
     }
 
     private static int positiveParameter(String value, int defaultValue) {

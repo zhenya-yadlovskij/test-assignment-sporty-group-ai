@@ -1,10 +1,12 @@
 plugins {
     id 'org.springframework.boot' version '3.5.7' apply false
+    id 'org.openapi.generator' version '7.15.0' apply false
 }
 
 subprojects {
     apply plugin: 'java'
     apply plugin: 'org.springframework.boot'
+    apply plugin: 'org.openapi.generator'
 
     repositories {
         mavenCentral()
@@ -13,10 +15,37 @@ subprojects {
     dependencies {
         implementation platform('org.springframework.boot:spring-boot-dependencies:3.5.7')
         implementation 'org.springframework.boot:spring-boot-starter-web'
+        compileOnly 'jakarta.validation:jakarta.validation-api:3.1.1'
         compileOnly 'org.projectlombok:lombok:1.18.42'
         annotationProcessor 'org.projectlombok:lombok:1.18.42'
         testImplementation 'org.springframework.boot:spring-boot-starter-test'
         testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    }
+
+    def contractFile = layout.projectDirectory.file('src/main/openapi/openapi.yaml')
+    tasks.register('generateOpenApi', org.openapitools.generator.gradle.plugin.tasks.GenerateTask) {
+        generatorName = 'spring'
+        inputSpec = contractFile.asFile.absolutePath
+        outputDir = layout.buildDirectory.dir('generated').get().asFile.absolutePath
+        apiPackage = project.name == 'backend' ? 'com.example.betting.generated.api' : 'com.example.mockf1.generated.api'
+        modelPackage = project.name == 'backend' ? 'com.example.betting.generated.dto' : 'com.example.mockf1.generated.dto'
+        configOptions = [
+            interfaceOnly: 'true',
+            useSpringBoot3: 'true',
+            useTags: 'true',
+            skipDefaultInterface: 'true',
+            annotationLibrary: 'none',
+            documentationProvider: 'none',
+            useResponseEntity: 'true',
+            useBeanValidation: 'false',
+            openApiNullable: 'false',
+            hideGenerationTimestamp: 'true'
+        ]
+    }
+
+    sourceSets.main.java.srcDir(layout.buildDirectory.dir('generated/src/main/java'))
+    tasks.named('compileJava') {
+        dependsOn tasks.named('generateOpenApi')
     }
 
     java {

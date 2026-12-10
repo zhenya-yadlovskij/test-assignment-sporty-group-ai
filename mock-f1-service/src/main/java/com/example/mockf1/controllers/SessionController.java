@@ -4,9 +4,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
 
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.MediaType;
@@ -15,9 +12,10 @@ import java.util.Objects;
 import java.util.Set;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import com.example.mockf1.generated.api.SessionsApi;
 
 @RestController
-public class SessionController {
+public class SessionController implements SessionsApi {
     private static final Set<String> ALLOWED_PARAMETERS = Set.of(
             "pagination[page]", "pagination[pageSize]",
             "filters[sessionType][$eq]", "filters[year][$eq]", "filters[country][$eq]");
@@ -27,14 +25,11 @@ public class SessionController {
         this.fixtures = fixtures;
     }
 
-    @GetMapping("/api/sessions")
-    Map<String, Object> sessions(
-            @RequestParam(name = "pagination[page]", required = false) String pageValue,
-            @RequestParam(name = "pagination[pageSize]", required = false) String pageSizeValue,
-            @RequestParam(name = "filters[sessionType][$eq]", required = false) String sessionType,
-            @RequestParam(name = "filters[year][$eq]", required = false) String yearValue,
-            @RequestParam(name = "filters[country][$eq]", required = false) String country,
-            HttpServletRequest request) {
+    @Override
+    public ResponseEntity<com.example.mockf1.generated.dto.SessionCollection> getSessions(
+            String pageValue, String pageSizeValue, String sessionType, String yearValue, String country) {
+        HttpServletRequest request = ((org.springframework.web.context.request.ServletRequestAttributes)
+                org.springframework.web.context.request.RequestContextHolder.currentRequestAttributes()).getRequest();
         if (request.getParameterMap().entrySet().stream()
                 .anyMatch(entry -> !ALLOWED_PARAMETERS.contains(entry.getKey()) || entry.getValue().length != 1)) {
             throw new IllegalArgumentException("Unsupported or repeated collection parameter");
@@ -52,10 +47,37 @@ public class SessionController {
         long start = (long) (page - 1) * pageSize;
         int from = (int) Math.min(start, total);
         int to = (int) Math.min(start + pageSize, total);
-        return Map.of(
-                "data", sessions.subList(from, to),
-                "meta", Map.of("pagination", Map.of(
-                        "page", page, "pageSize", pageSize, "pageCount", pageCount, "total", total)));
+        var apiSessions = sessions.subList(from, to).stream().map(SessionController::toApiSession).toList();
+        var pagination = new com.example.mockf1.generated.dto.Pagination();
+        pagination.setPage(page);
+        pagination.setPageSize(pageSize);
+        pagination.setPageCount(pageCount);
+        pagination.setTotal(total);
+        var meta = new com.example.mockf1.generated.dto.CollectionMeta();
+        meta.setPagination(pagination);
+        var response = new com.example.mockf1.generated.dto.SessionCollection();
+        response.setData(apiSessions);
+        response.setMeta(meta);
+        return ResponseEntity.ok(response);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static com.example.mockf1.generated.dto.Session toApiSession(Map<String, Object> source) {
+        var session = new com.example.mockf1.generated.dto.Session();
+        session.setId((String) source.get("id"));
+        session.setEndTime((String) source.get("endTime"));
+        session.setSessionType((String) source.get("sessionType"));
+        session.setYear(source.get("year") == null ? null : ((Number) source.get("year")).intValue());
+        session.setCountry((String) source.get("country"));
+        var participants = (List<Map<String, Object>>) source.get("participants");
+        session.setParticipants(participants == null ? null : participants.stream().map(participant -> {
+            var apiParticipant = new com.example.mockf1.generated.dto.Participant();
+            apiParticipant.setName((String) participant.get("name"));
+            apiParticipant.setNumber(participant.get("number") == null
+                    ? null : ((Number) participant.get("number")).intValue());
+            return apiParticipant;
+        }).toList());
+        return session;
     }
 
     private static int positiveParameter(String value, int defaultValue) {
@@ -83,19 +105,27 @@ public class SessionController {
         return ResponseEntity.badRequest().contentType(MediaType.APPLICATION_JSON).body(body);
     }
 
-    @GetMapping("/api/sessions/{id}")
-    ResponseEntity<Map<String, Object>> session(@PathVariable String id, HttpServletRequest request) {
+    @Override
+    @SuppressWarnings("unchecked")
+    public ResponseEntity<com.example.mockf1.generated.dto.SessionResponse> getSession(String id) {
+        HttpServletRequest request = ((org.springframework.web.context.request.ServletRequestAttributes)
+                org.springframework.web.context.request.RequestContextHolder.currentRequestAttributes()).getRequest();
         if (!request.getParameterMap().isEmpty()) {
             throw new IllegalArgumentException("Unsupported session detail parameter");
         }
         return fixtures.get().stream().filter(item -> id.equals(item.get("id"))).findFirst()
-                .map(item -> ResponseEntity.ok(Map.<String, Object>of("data", item, "meta", Map.of())))
-                .orElseGet(() -> {
+                .map(item -> {
+                    var response = new com.example.mockf1.generated.dto.SessionResponse();
+                    response.setData(toApiSession(item));
+                    response.setMeta(Map.of());
+                    return ResponseEntity.ok(response);
+                }).orElseGet(() -> {
                     Map<String, Object> body = new LinkedHashMap<>();
                     body.put("data", null);
                     body.put("error", Map.of("status", 404, "name", "NotFoundError",
                             "message", "Unknown session", "details", Map.of()));
-                    return ResponseEntity.status(404).contentType(MediaType.APPLICATION_JSON).body(body);
+                    return (ResponseEntity<com.example.mockf1.generated.dto.SessionResponse>) (ResponseEntity<?>)
+                            ResponseEntity.status(404).contentType(MediaType.APPLICATION_JSON).body(body);
                 });
     }
 }

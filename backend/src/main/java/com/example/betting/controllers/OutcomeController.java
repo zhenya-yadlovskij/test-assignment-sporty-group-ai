@@ -4,11 +4,9 @@ import com.example.betting.services.OutcomeService;
 import com.example.betting.exceptions.InvalidBetException;
 import com.example.betting.exceptions.OutcomeConflictException;
 import com.example.betting.exceptions.UnknownSessionException;
+import com.example.betting.generated.api.OutcomesApi;
 
 import java.util.Map;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.http.ResponseEntity;
@@ -19,7 +17,7 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import com.fasterxml.jackson.databind.JsonNode;
 
 @RestController
-public class OutcomeController {
+public class OutcomeController implements OutcomesApi {
     public record Request(JsonNode winnerDriverId) {}
     public record Body(Request data) {}
     public record Outcome(String eventId, int winnerDriverId) {}
@@ -31,13 +29,23 @@ public class OutcomeController {
         this.service = service;
     }
 
-    @PostMapping("/api/events/{id}/outcome")
-    Response submit(@PathVariable String id, @RequestBody Body body) {
-        if (body == null || body.data() == null || body.data().winnerDriverId() == null
-                || !body.data().winnerDriverId().isIntegralNumber() || !body.data().winnerDriverId().canConvertToInt()) {
+    @Override
+    public ResponseEntity<com.example.betting.generated.dto.OutcomeResponse> submitOutcome(
+            String id, com.example.betting.generated.dto.OutcomeRequestEnvelope body) {
+        Object winnerValue = body == null || body.getData() == null ? null : body.getData().getWinnerDriverId();
+        if (!(winnerValue instanceof Integer || winnerValue instanceof Long)
+                || ((Number) winnerValue).longValue() < Integer.MIN_VALUE
+                || ((Number) winnerValue).longValue() > Integer.MAX_VALUE) {
             throw new InvalidBetException("Winner driver ID is required");
         }
-        return new Response(service.settle(id, body.data().winnerDriverId().intValue()), Map.of());
+        var result = service.settle(id, ((Number) winnerValue).intValue());
+        var outcome = new com.example.betting.generated.dto.Outcome();
+        outcome.setEventId(result.eventId());
+        outcome.setWinnerDriverId(result.winnerDriverId());
+        var response = new com.example.betting.generated.dto.OutcomeResponse();
+        response.setData(outcome);
+        response.setMeta(Map.of());
+        return ResponseEntity.ok(response);
     }
 
     @ExceptionHandler(OutcomeConflictException.class)

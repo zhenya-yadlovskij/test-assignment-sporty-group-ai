@@ -19,6 +19,22 @@ async function javaFiles(directory) {
   return nested.flat();
 }
 
+async function filesBelow(directory) {
+  let entries;
+  try {
+    entries = await readdir(directory, { withFileTypes: true });
+  } catch (error) {
+    if (error.code === 'ENOENT') return [];
+    throw error;
+  }
+  const nested = await Promise.all(entries.map(async (entry) => {
+    const entryPath = path.join(directory, entry.name);
+    if (entry.isDirectory()) return filesBelow(entryPath);
+    return entry.isFile() ? [entryPath] : [];
+  }));
+  return nested.flat();
+}
+
 async function locateClass(sourceRoot, className) {
   const matches = (await javaFiles(sourceRoot))
     .filter((filePath) => path.basename(filePath) === `${className}.java`);
@@ -167,6 +183,39 @@ When('a developer builds that service', { timeout: 600_000 }, async function () 
     stdout: result.stdout.trim(),
     stderr: result.stderr.trim(),
   };
+});
+
+Then('its Java API interfaces and DTOs are generated from the contract', async function () {
+  const contract = this.openApiContract;
+  assert.ok(contract, 'Given must locate the OpenAPI contract');
+  assert.equal(contract.serviceName, 'backend', 'This scenario build must target the backend contract');
+  assert.equal(path.resolve(contract.path), path.join(root, 'backend/src/main/openapi/openapi.yaml'),
+    'Generated backend types must come from the maintained backend OpenAPI contract');
+
+  const build = this.openApiBuildResult;
+  assert.ok(build?.succeeded, 'The backend Gradle build must have succeeded');
+  assert.equal(build.serviceName, contract.serviceName, 'Stored build result must correspond to the backend contract');
+  assert.equal(path.resolve(build.contractPath), path.resolve(contract.path),
+    'Stored build result must correspond to the located contract');
+  assert.equal(build.gradleTask, ':backend:build', 'The stored build result must cover the backend build');
+  assert.match(build.stdout, /BUILD SUCCESSFUL/, 'The stored backend build output must report success');
+
+  const generatedRoot = path.join(root, 'backend/build/generated');
+  const generatedJavaPaths = (await filesBelow(generatedRoot))
+    .filter((filePath) => filePath.endsWith('.java'));
+  const generatedSources = await Promise.all(generatedJavaPaths.map(async (filePath) => ({
+    path: filePath,
+    source: await readFile(filePath, 'utf8'),
+  })));
+  const apiInterface = generatedSources.find(({ source }) =>
+    /\binterface\s+[A-Za-z_$][\w$]*/.test(source) && source.includes('/api/events'));
+  assert.ok(apiInterface,
+    `Generated Java API interface for /api/events is missing under ${generatedRoot}`);
+
+  const transportDto = generatedSources.find(({ source }) =>
+    /\b(?:class|record)\s+[A-Za-z_$][\w$]*/.test(source) &&
+    /@(?:JsonProperty|JsonTypeName|Schema)\b/.test(source));
+  assert.ok(transportDto, `Generated Java transport DTO is missing under ${generatedRoot}`);
 });
 
 Given('a service has an existing environment variable override', async function () {

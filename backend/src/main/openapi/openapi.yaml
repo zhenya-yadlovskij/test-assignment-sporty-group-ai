@@ -1,14 +1,303 @@
 openapi: 3.0.3
 info:
-  title: Backend API
+  title: Betting Backend API
   version: 1.0.0
+  description: Contract for the betting backend's Strapi-inspired HTTP API.
+servers:
+  - url: /
+tags:
+  - name: Events
+  - name: Bets
+  - name: Outcomes
 paths:
   /api/events:
     get:
+      tags: [Events]
+      operationId: getEvents
+      parameters:
+        - $ref: '#/components/parameters/SessionType'
+        - $ref: '#/components/parameters/Year'
+        - $ref: '#/components/parameters/Country'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
       responses:
         '200':
-          description: Events retrieved successfully
+          description: Event collection
           content:
             application/json:
               schema:
-                type: object
+                $ref: '#/components/schemas/EventCollection'
+            text/html:
+              schema:
+                $ref: '#/components/schemas/EventCollection'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '502':
+          $ref: '#/components/responses/UpstreamError'
+  /api/bets:
+    post:
+      tags: [Bets]
+      operationId: placeBet
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BetRequestEnvelope'
+      responses:
+        '200':
+          description: Bet placed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BetResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+  /api/events/{id}/outcome:
+    post:
+      tags: [Outcomes]
+      operationId: submitOutcome
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OutcomeRequestEnvelope'
+      responses:
+        '200':
+          description: Outcome settled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OutcomeResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+        '502':
+          $ref: '#/components/responses/UpstreamError'
+components:
+  parameters:
+    SessionType:
+      name: filters[sessionType][$eq]
+      in: query
+      required: false
+      schema:
+        type: string
+    Year:
+      name: filters[year][$eq]
+      in: query
+      required: false
+      schema:
+        type: integer
+    Country:
+      name: filters[country][$eq]
+      in: query
+      required: false
+      schema:
+        type: string
+    Page:
+      name: pagination[page]
+      in: query
+      required: false
+      schema:
+        type: string
+    PageSize:
+      name: pagination[pageSize]
+      in: query
+      required: false
+      schema:
+        type: string
+  responses:
+    ValidationError:
+      description: Invalid request or collection parameter
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    NotFoundError:
+      description: Requested event was not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    ConflictError:
+      description: Conflicting outcome was already recorded
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    UpstreamError:
+      description: F1 service is unavailable
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+  schemas:
+    EventCollection:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Event'
+        meta:
+          $ref: '#/components/schemas/CollectionMeta'
+    Event:
+      type: object
+      properties:
+        id:
+          type: string
+        endTime:
+          type: string
+          nullable: true
+        sessionType:
+          type: string
+          nullable: true
+        year:
+          type: integer
+          nullable: true
+        country:
+          type: string
+          nullable: true
+        settled:
+          type: boolean
+        market:
+          type: array
+          items:
+            $ref: '#/components/schemas/Driver'
+    Driver:
+      type: object
+      properties:
+        name:
+          type: string
+        number:
+          type: integer
+        quoteId:
+          type: string
+          format: uuid
+        odds:
+          type: integer
+    CollectionMeta:
+      type: object
+      properties:
+        pagination:
+          $ref: '#/components/schemas/Pagination'
+    Pagination:
+      type: object
+      properties:
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        pageCount:
+          type: integer
+        total:
+          type: integer
+    BetRequestEnvelope:
+      type: object
+      properties:
+        data:
+          $ref: '#/components/schemas/BetRequest'
+    BetRequest:
+      type: object
+      properties:
+        userId:
+          type: integer
+          format: int64
+          nullable: true
+        eventId:
+          type: string
+          nullable: true
+        driverId:
+          type: integer
+          nullable: true
+        stake:
+          type: number
+          format: bigdecimal
+          nullable: true
+        quoteId:
+          type: string
+          format: uuid
+          nullable: true
+    BetResponse:
+      type: object
+      properties:
+        data:
+          $ref: '#/components/schemas/Bet'
+        meta:
+          type: object
+          additionalProperties: true
+    Bet:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        userId:
+          type: integer
+          format: int64
+        eventId:
+          type: string
+        driverId:
+          type: integer
+        quoteId:
+          type: string
+          format: uuid
+        odds:
+          type: integer
+    OutcomeRequestEnvelope:
+      type: object
+      properties:
+        data:
+          $ref: '#/components/schemas/OutcomeRequest'
+    OutcomeRequest:
+      type: object
+      properties:
+        winnerDriverId:
+          type: object
+          nullable: true
+          description: Raw JSON number; the service validates that it is an integral int.
+    OutcomeResponse:
+      type: object
+      properties:
+        data:
+          $ref: '#/components/schemas/Outcome'
+        meta:
+          type: object
+          additionalProperties: true
+    Outcome:
+      type: object
+      properties:
+        eventId:
+          type: string
+        winnerDriverId:
+          type: integer
+    ErrorEnvelope:
+      type: object
+      properties:
+        data:
+          type: object
+          nullable: true
+        error:
+          $ref: '#/components/schemas/ApiError'
+    ApiError:
+      type: object
+      properties:
+        status:
+          type: integer
+        name:
+          type: string
+        message:
+          type: string
+        details:
+          type: object
+          additionalProperties: true
