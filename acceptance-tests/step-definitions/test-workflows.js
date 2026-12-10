@@ -1,9 +1,11 @@
-import { Given, When } from '@cucumber/cucumber';
+import { Given, Then, When } from '@cucumber/cucumber';
 import { execFile } from 'node:child_process';
 import assert from 'node:assert/strict';
+import { readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
+import { load } from 'cheerio';
 import { inspectDatabase } from '../support/database.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -78,6 +80,7 @@ When('a developer runs the full test script again', { timeout: 910_000 }, async 
   const result = {
     scriptPath,
     timeoutMs,
+    startedAt: Date.now(),
     exitCode: null,
     stdout: '',
     stderr: '',
@@ -107,4 +110,96 @@ When('a developer runs the full test script again', { timeout: 910_000 }, async 
     }
   }
   this.fullTestScriptResult = result;
+});
+
+Then('all tests including integration tests are executed', async function () {
+  const result = this.fullTestScriptResult;
+  assert.ok(result, 'The full test script When must capture its process result');
+  assert.equal(result.spawnError, null,
+    `The full test script must spawn successfully: ${result.spawnError?.message ?? ''}`);
+  assert.equal(result.timedOut, false, 'The full test script must finish before its timeout');
+  assert.equal(result.exitCode, 0,
+    `The full test script must pass; stderr: ${result.stderr}`);
+
+  const freshSince = result.startedAt - 1_000;
+  const moduleReports = [
+    { module: 'backend', directory: path.join(root, 'backend/build/test-results/test') },
+    { module: 'mock-f1-service', directory: path.join(root, 'mock-f1-service/build/test-results/test') },
+  ];
+  const reportsByModule = new Map();
+  for (const { module, directory } of moduleReports) {
+    let entries;
+    try {
+      entries = await readdir(directory, { withFileTypes: true });
+    } catch (error) {
+      assert.fail(`${module} must produce Gradle JUnit XML reports in ${directory}: ${error.message}`);
+    }
+
+    const reports = [];
+    for (const entry of entries) {
+      if (!entry.isFile() || !entry.name.endsWith('.xml')) continue;
+      const reportPath = path.join(directory, entry.name);
+      const [xml, metadata] = await Promise.all([
+        readFile(reportPath, 'utf8'),
+        stat(reportPath),
+      ]);
+      if (metadata.mtimeMs < freshSince) continue;
+
+      const document = load(xml, { xmlMode: true });
+      const suites = document('testsuite');
+      const testCases = document('testsuite testcase');
+      const skippedCases = document('testsuite testcase skipped');
+      const skippedSuiteCount = suites.toArray().reduce(
+        (total, suite) => total + Number(document(suite).attr('skipped') || 0),
+        0,
+      );
+      reports.push({
+        name: entry.name,
+        path: reportPath,
+        testCases: testCases.length,
+        skippedCases: skippedCases.length + skippedSuiteCount,
+      });
+    }
+    assert.ok(reports.length > 0,
+      `${module} must have fresh Gradle JUnit XML reports created by this test-script run`);
+    assert.ok(reports.reduce((total, report) => total + report.testCases, 0) > 0,
+      `${module} fresh JUnit reports must contain test cases`);
+    reportsByModule.set(module, reports);
+  }
+
+  const integrationTestClasses = [
+    'com.example.betting.services.SettlementPostgresTest',
+    'com.example.betting.repositories.UserSeedPostgresTest',
+    'com.example.betting.repositories.MarketQuotePostgresTest',
+    'com.example.betting.services.BetPlacementPostgresTest',
+    'com.example.betting.services.BetSettlementSafetyPostgresTest',
+    'com.example.betting.services.BettingDurabilityPostgresTest',
+  ];
+  const backendReports = reportsByModule.get('backend');
+  for (const className of integrationTestClasses) {
+    const reportName = `TEST-${className}.xml`;
+    const report = backendReports.find(({ name }) => name === reportName);
+    assert.ok(report, `Backend must produce a fresh JUnit report for ${className}`);
+    assert.ok(report.testCases > 0, `${className} must report at least one executed test case`);
+    assert.equal(report.skippedCases, 0, `${className} must not report skipped tests`);
+  }
+
+  const testDatabaseConfiguration = this.testDatabaseConfiguration;
+  const earlierIdentity = this.testDatabaseIdentity;
+  assert.ok(testDatabaseConfiguration && earlierIdentity,
+    'The dedicated test database Given must store its configuration and verified identity');
+  const currentIdentity = await inspectDatabase(testDatabaseConfiguration);
+  assert.equal(currentIdentity.database, expectedDatabase,
+    'The test database must remain available after the full test script');
+  assert.equal(currentIdentity.username, earlierIdentity.username,
+    'The test database user must remain the same after the full test script');
+
+  this.fullTestRunEvidence = {
+    moduleReports: Object.fromEntries([...reportsByModule].map(([module, reports]) => [
+      module,
+      reports.map(({ name, testCases }) => ({ name, testCases })),
+    ])),
+    integrationTestClasses,
+    databaseIdentity: currentIdentity,
+  };
 });
