@@ -181,6 +181,49 @@ When('a developer opens its Swagger documentation', async function () {
   };
 });
 
+Then('the service\'s API contract is available for inspection', async function () {
+  const suite = this.runtimeSuite;
+  assert.ok(suite?.backendUrl && suite?.mockUrl,
+    'Both documentation endpoints must come from the lifecycle-owned services');
+  const selected = this.documentationService;
+  const documentation = this.documentationResponse;
+  assert.equal(selected?.name, 'backend', 'Given must select the backend for Swagger UI inspection');
+  assert.equal(selected?.baseUrl, suite.backendUrl, 'Selected backend URL must belong to SuiteLifecycle');
+  assert.ok(documentation, 'When must capture the Swagger UI response');
+
+  const backendOrigin = new URL(suite.backendUrl).origin;
+  const requestedUrl = new URL(documentation.requestedUrl);
+  const finalUrl = new URL(documentation.finalUrl);
+  assert.equal(requestedUrl.origin, backendOrigin, 'Requested Swagger URL must use the lifecycle-owned backend');
+  assert.equal(finalUrl.origin, backendOrigin, 'Final Swagger URL must remain on the lifecycle-owned backend');
+  assert.ok(requestedUrl.pathname.includes('/swagger-ui/index.html'),
+    'Requested Swagger UI URL must include /swagger-ui/index.html');
+  assert.ok(finalUrl.pathname.includes('/swagger-ui/index.html'),
+    'Final Swagger UI URL must include /swagger-ui/index.html');
+  assert.equal(documentation.status, 200, 'Swagger UI document must respond with HTTP 200');
+  assert.match(documentation.contentType ?? '', /^text\/html\b/i,
+    'Swagger UI document must have an HTML content type');
+  assert.ok(documentation.body.includes('<html') &&
+    documentation.body.includes('id="swagger-ui"') &&
+    documentation.body.includes('SwaggerUIBundle'),
+  'Swagger UI response body must contain the interactive Swagger UI document');
+
+  for (const [service, baseUrl, expectedTitle, expectedPath] of [
+    ['backend', suite.backendUrl, 'Betting Backend API', '/api/events'],
+    ['mock F1 service', suite.mockUrl, 'Mock F1 Service API', '/api/sessions'],
+  ]) {
+    const url = new URL('/v3/api-docs', baseUrl);
+    const response = await fetch(url, { signal: AbortSignal.timeout(10_000) });
+    assert.equal(response.status, 200, `${service} OpenAPI JSON must respond with HTTP 200`);
+    assert.match(response.headers.get('content-type') ?? '', /^application\/json\b/i,
+      `${service} OpenAPI document must have an application/json content type`);
+    const contract = await response.json();
+    assert.equal(contract.info?.title, expectedTitle, `${service} OpenAPI info.title must match`);
+    assert.ok(Object.hasOwn(contract.paths ?? {}, expectedPath),
+      `${service} OpenAPI paths must include ${expectedPath}`);
+  }
+});
+
 When('a developer builds that service', { timeout: 600_000 }, async function () {
   const contract = this.openApiContract;
   assert.ok(contract, 'Given must locate an OpenAPI contract before the service build');
