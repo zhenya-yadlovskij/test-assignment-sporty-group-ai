@@ -131,6 +131,44 @@ Given('the OpenAPI contract for either service', async function () {
   this.openApiContract = contract;
 });
 
+When('a developer builds that service', { timeout: 600_000 }, async function () {
+  const contract = this.openApiContract;
+  assert.ok(contract, 'Given must locate an OpenAPI contract before the service build');
+  const services = {
+    backend: {
+      contractPath: path.join(root, 'backend/src/main/openapi/openapi.yaml'),
+      gradleTask: ':backend:build',
+    },
+  };
+  const service = services[contract.serviceName];
+  assert.ok(service, `No Gradle build mapping exists for OpenAPI service ${contract.serviceName}`);
+  assert.equal(path.resolve(contract.path), service.contractPath,
+    `${contract.serviceName} OpenAPI contract must be at its maintained source path`);
+
+  const database = this.runtimeSuite?.database;
+  assert.ok(database, 'Acceptance lifecycle must provide its owned temporary PostgreSQL database');
+  const testDatabaseUrl = `jdbc:postgresql://${database.host}:${database.port}/${database.database}`;
+  const result = await execFileAsync('./gradlew', [service.gradleTask, '--console=plain'], {
+    cwd: root,
+    timeout: 540_000,
+    maxBuffer: 10 * 1024 * 1024,
+    env: {
+      ...process.env,
+      TEST_DATABASE_URL: testDatabaseUrl,
+      TEST_DATABASE_USER: database.user,
+      TEST_DATABASE_PASSWORD: database.password,
+    },
+  });
+  this.openApiBuildResult = {
+    serviceName: contract.serviceName,
+    contractPath: contract.path,
+    gradleTask: service.gradleTask,
+    succeeded: true,
+    stdout: result.stdout.trim(),
+    stderr: result.stderr.trim(),
+  };
+});
+
 Given('a service has an existing environment variable override', async function () {
   const configuration = await backendPortConfiguration();
   assert.equal(configuration.placeholder, '${BACKEND_PORT:8080}',
