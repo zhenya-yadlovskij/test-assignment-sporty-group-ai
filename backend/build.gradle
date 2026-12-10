@@ -8,3 +8,17 @@ dependencies {
 tasks.named('test') {
     inputs.property('testDatabaseUrl', providers.environmentVariable('TEST_DATABASE_URL').orElse(''))
 }
+
+sourceSets {
+    acceptanceSupport {
+        compileClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
+        runtimeClasspath += output + compileClasspath
+    }
+}
+
+tasks.register('acceptanceBootJar', org.springframework.boot.gradle.tasks.bundling.BootJar) {
+    archiveClassifier = 'acceptance'
+    mainClass = 'com.example.acceptance.AcceptanceBackend'
+    targetJavaVersion = JavaVersion.VERSION_17
+    classpath = sourceSets.main.runtimeClasspath + sourceSets.acceptanceSupport.output
+}

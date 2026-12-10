@@ -2,6 +2,46 @@ import { Given, Then, When } from '@cucumber/cucumber';
 import assert from 'node:assert/strict';
 import { MockF1Service } from '../support/pages/mock-f1-service.js';
 import { BettingBackend } from '../support/pages/betting-backend.js';
+import { isSessionSettled } from '../support/database.js';
+
+Given('a session has not been settled', { timeout: 30_000 }, async function () {
+  const endpoint = process.env.ACCEPTANCE_MOCK_F1_URL;
+  assert.ok(this.isolatedDatabaseScenario && this.backendDatabase && endpoint, 'Isolated suite services are required');
+  const sessions = await new MockF1Service(endpoint).allSessions();
+  const session = sessions.find((item) => item.id === '101');
+  assert.ok(session, 'Mock F1 must provide session 101');
+  assert.equal(await isSessionSettled(this.backendDatabase, session.id), false, 'Session must have no persisted outcome');
+  this.unsettledSession = session;
+});
+
+When("a user lists that session's settlement state", { timeout: 30_000 }, async function () {
+  const endpoint = process.env.ACCEPTANCE_BACKEND_URL;
+  const session = this.unsettledSession ?? this.settledSession;
+  assert.ok(endpoint && this.isolatedDatabaseScenario && this.backendDatabase && session, 'Isolated services and fixture session are required');
+  const listing = await new BettingBackend(endpoint).findSessionListing(session.id);
+  assert.ok(listing, `Backend must list session ${session.id}`);
+  this.settlementStateListing = listing;
+  this.settlementStateSession = session;
+});
+
+async function assertListedSettlementState(expected) {
+  const listing = this.settlementStateListing;
+  const session = this.settlementStateSession;
+  assert.ok(listing && session && this.backendDatabase, 'Listed session and database must be available');
+  assert.equal(listing.response.status, 200, 'Session listing must succeed');
+  assert.equal(listing.session.id, session.id, 'Listed session must match the fixture');
+  assert.equal(await isSessionSettled(this.backendDatabase, session.id), expected, 'Persisted outcome state must match');
+  assert.equal(typeof listing.session.settled, 'boolean', 'Listed settled state must be Boolean');
+  assert.equal(listing.session.settled, expected, 'Listed settled state must match the persisted outcome');
+}
+
+Then('the session is shown as unsettled', { timeout: 10_000 }, async function () {
+  await assertListedSettlementState.call(this, false);
+});
+
+Then('the session is shown as settled', { timeout: 10_000 }, async function () {
+  await assertListedSettlementState.call(this, true);
+});
 
 Given('the mock data contains a race in Italy in 2023 and a practice session in Italy in 2023', { timeout: 30_000 }, async function () {
   const endpoint = process.env.ACCEPTANCE_MOCK_F1_URL;
@@ -110,6 +150,17 @@ When('a user lists that session', { timeout: 30_000 }, async function () {
   assert.ok(this.listedParticipantSession, `Backend did not list mock session ${this.participantSession.id}`);
 });
 
+When('the user lists the session again', { timeout: 30_000 }, async function () {
+  const endpoint = process.env.ACCEPTANCE_BACKEND_URL;
+  assert.ok(endpoint, 'Betting backend endpoint is not configured');
+  assert.ok(this.originalQuote?.sessionId != null, 'Original quote session is not available');
+  const listing = await new BettingBackend(endpoint).findSessionListing(this.originalQuote.sessionId);
+  assert.ok(listing, `Backend did not list quoted session ${this.originalQuote.sessionId} again`);
+  this.relistedSessionResponse = listing.response;
+  this.relistedSessionBody = listing.body;
+  this.relistedQuoteSession = listing.session;
+});
+
 Then('the session list is empty', async function () {
   const body = await this.sessionResponse.json();
   assert.ok(Array.isArray(body.data), 'Filtered session response data must be an array');
@@ -166,4 +217,22 @@ Then('each driver offer has a quote identifier and odds of 2, 3, or 4', function
     assert.ok(Number.isInteger(offer.odds) && [2, 3, 4].includes(offer.odds),
       `Driver ${offer.number} must have integer odds of 2, 3, or 4`);
   }
+});
+
+Then('the original quote remains usable for driver 11 in that session until settlement', async function () {
+  const endpoint = process.env.ACCEPTANCE_BACKEND_URL;
+  assert.ok(endpoint, 'Betting backend endpoint is not configured');
+  assert.ok(this.originalQuote && this.relistedQuoteSession, 'Original quote and repeated listing are required');
+  const { sessionId, driverNumber, quoteId, odds } = this.originalQuote;
+  const response = await new BettingBackend(endpoint).placeBet({
+    userId: 1, eventId: sessionId, driverId: driverNumber, stake: 1, quoteId,
+  });
+  assert.ok(response.ok, `Bet using the original quote must succeed (HTTP ${response.status})`);
+  const body = await response.json();
+  assert.ok(body.data && typeof body.data === 'object', 'Accepted bet response must contain data');
+  assert.equal(body.data.userId, 1, 'Accepted bet must belong to the requested user');
+  assert.equal(body.data.eventId, sessionId, 'Accepted bet must be bound to the quoted session');
+  assert.equal(body.data.driverId, driverNumber, 'Accepted bet must be bound to the quoted driver');
+  assert.equal(body.data.quoteId, quoteId, 'Accepted bet must use the original quote');
+  assert.equal(body.data.odds, odds, 'Accepted bet must retain the original quoted odds');
 });

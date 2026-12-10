@@ -32,73 +32,73 @@ For each pending step, add its acceptance definition, establish the appropriate 
 - [x] 2.18 Markets: define listing the participant session; red → green.
 - [x] 2.19 Markets: define checking participant names and numbers; red → green.
 - [x] 2.20 Markets: define checking quote identifiers and odds in the allowed range; red → green.
-- [ ] 2.21 Markets: define a previously received quote for an unsettled session; red → green.
-- [ ] 2.22 Markets: define listing the same session again; red → green.
-- [ ] 2.23 Markets: define verifying the earlier quote remains usable until settlement; red → green.
-- [ ] 2.24 Users: define a seeded user with EUR 100; red → green.
-- [ ] 2.25 Users: define a valid quote for an unsettled session; red → green.
-- [ ] 2.26 Users: define placing a EUR 10 bet with that quote; red → green.
-- [ ] 2.27 Users: define checking accepted bets; red → green.
-- [ ] 2.28 Users: define checking the resulting EUR 90 balance; red → green.
-- [ ] 2.29 Users: define an unknown user ID; red → green.
-- [ ] 2.30 Users: define a bet attempt by an unknown user; red → green.
-- [ ] 2.31 Users: define checking rejection and absence of a new bet; red → green.
-- [ ] 2.32 Bets: define a user balance and a driver-specific quote with odds of 3; red → green.
-- [ ] 2.33 Bets: define placing a EUR 10.50 bet with that quote; red → green.
-- [ ] 2.34 Bets: define checking locked-in odds and the EUR 89.50 balance; red → green.
-- [ ] 2.35 Bets: define invalid stake attempts covering zero, negative, excess precision, and insufficient funds; red → green.
-- [ ] 2.36 Bets: define checking every invalid stake is rejected without balance changes; red → green.
-- [ ] 2.37 Bets: define a quote bound to a specific session and driver; red → green.
-- [ ] 2.38 Bets: define a mismatched-driver quote attempt; red → green.
-- [ ] 2.39 Bets: define checking quote mismatch rejection and unchanged balance; red → green.
-- [ ] 2.40 Bets: define a funded user with valid quotes for concurrent bets; red → green.
-- [ ] 2.41 Bets: define submitting two EUR 70 bets concurrently; red → green.
-- [ ] 2.42 Bets: define checking at most one acceptance and no negative balance; red → green.
-- [ ] 2.43 Bets: define an ended but unsettled session and a funded user with a valid quote; red → green.
-- [ ] 2.44 Bets: define betting on that past session; red → green.
-- [ ] 2.45 Bets: define checking past-session bet acceptance before settlement; red → green.
-- [ ] 2.46 Bets: define a settled session and a previously issued quote; red → green.
-- [ ] 2.47 Bets: define attempting a bet after settlement; red → green.
-- [ ] 2.48 Bets: define checking rejection and unchanged balance after settlement; red → green.
-- [ ] 2.49 Outcome: define a finished session and a participating driver; red → green.
-- [ ] 2.50 Outcome: define submitting a winner for the finished session; red → green.
-- [ ] 2.51 Outcome: define checking the recorded winner; red → green.
-- [ ] 2.52 Outcome: define an unfinished session and a nonparticipant; red → green.
-- [ ] 2.53 Outcome: define submitting that invalid outcome; red → green.
-- [ ] 2.54 Outcome: define checking rejection and unsettled state; red → green.
-- [ ] 2.55 Outcome: define an unknown session; red → green.
-- [ ] 2.56 Outcome: define submitting an outcome for the unknown session; red → green.
-- [ ] 2.57 Outcome: define checking rejection of the unknown session; red → green.
-- [ ] 2.58 Settlement: define a finished session with winning and losing bets and their balances; red → green.
-- [ ] 2.59 Settlement: define submitting its winning driver; red → green.
-- [ ] 2.60 Settlement: define checking winning and losing statuses and exact balances; red → green.
-- [ ] 2.61 Settlement: define an already settled session with a credited winner; red → green.
-- [ ] 2.62 Settlement: define repeating the same outcome; red → green.
-- [ ] 2.63 Settlement: define checking successful idempotent retry and unchanged balance; red → green.
-- [ ] 2.64 Settlement: define a previously settled outcome; red → green.
-- [ ] 2.65 Settlement: define submitting a conflicting winner; red → green.
-- [ ] 2.66 Settlement: define checking conflict rejection and unchanged winner, statuses, and balances; red → green.
-- [ ] 2.67 Settlement: define a finished session and an outstanding winning bet; red → green.
-- [ ] 2.68 Settlement: define concurrent identical outcome submissions; red → green.
-- [ ] 2.69 Settlement: define checking a winning status and exactly one payout; red → green.
-- [ ] 2.70 REST contract: define an available mock F1 service; red → green.
-- [ ] 2.71 REST contract: define requesting the event collection; red → green.
-- [ ] 2.72 REST contract: define checking the `data` array and `meta` pagination envelope; red → green.
-- [ ] 2.73 REST contract: define submitting an unknown-user bet through the API; red → green.
-- [ ] 2.74 REST contract: define checking `data: null` and all required error fields; red → green.
-- [ ] 2.75 REST contract: define three matching mock sessions; red → green.
-- [ ] 2.76 REST contract: define requesting equality filters with page 2 and page size 2; red → green.
-- [ ] 2.77 REST contract: define checking the remaining session and correct pagination metadata; red → green.
-- [ ] 2.78 REST contract: define three mock service sessions; red → green.
-- [ ] 2.79 REST contract: define requesting mock page 1 with page size 2; red → green.
-- [ ] 2.80 REST contract: define checking two sessions and correct mock pagination metadata; red → green.
-- [ ] 2.81 Add targeted tests for independent unfinished-event and nonparticipant rejection, quote/session mismatch, insufficient funds, and a bet-versus-settlement race; implement any uncovered behavior.
-- [ ] 2.82 Add tests for transactional rollback, persisted state across restart, retry while the mock is unavailable, upstream failures, and seeding without balance resets; implement any uncovered behavior.
-- [ ] 2.83 Document the supported Strapi-inspired subset, service contracts, mock fixtures, seeded user IDs, environment variables, and local run instructions.
-- [ ] 2.84 Define acceptance steps for listing unsettled and settled session states; implement the Boolean `settled` field from persisted outcomes using red → green.
+- [x] 2.21 Markets: define a previously received quote for an unsettled session; red → green.
+- [x] 2.22 Markets: define listing the same session again; red → green.
+- [x] 2.23 Markets: define verifying the earlier quote remains usable until settlement; red → green.
+- [x] 2.24 Users: define a seeded user with EUR 100; red → green.
+- [x] 2.25 Users: define a valid quote for an unsettled session; red → green.
+- [x] 2.26 Users: define placing a EUR 10 bet with that quote; red → green.
+- [x] 2.27 Users: define checking accepted bets; red → green.
+- [x] 2.28 Users: define checking the resulting EUR 90 balance; red → green.
+- [x] 2.29 Users: define an unknown user ID; red → green.
+- [x] 2.30 Users: define a bet attempt by an unknown user; red → green.
+- [x] 2.31 Users: define checking rejection and absence of a new bet; red → green.
+- [x] 2.32 Bets: define a user balance and a driver-specific quote with odds of 3; red → green.
+- [x] 2.33 Bets: define placing a EUR 10.50 bet with that quote; red → green.
+- [x] 2.34 Bets: define checking locked-in odds and the EUR 89.50 balance; red → green.
+- [x] 2.35 Bets: define invalid stake attempts covering zero, negative, excess precision, and insufficient funds; red → green.
+- [x] 2.36 Bets: define checking every invalid stake is rejected without balance changes; red → green.
+- [x] 2.37 Bets: define a quote bound to a specific session and driver; red → green.
+- [x] 2.38 Bets: define a mismatched-driver quote attempt; red → green.
+- [x] 2.39 Bets: define checking quote mismatch rejection and unchanged balance; red → green.
+- [x] 2.40 Bets: define a funded user with valid quotes for concurrent bets; red → green.
+- [x] 2.41 Bets: define submitting two EUR 70 bets concurrently; red → green.
+- [x] 2.42 Bets: define checking at most one acceptance and no negative balance; red → green.
+- [x] 2.43 Bets: define an ended but unsettled session and a funded user with a valid quote; red → green.
+- [x] 2.44 Bets: define betting on that past session; red → green.
+- [x] 2.45 Bets: define checking past-session bet acceptance before settlement; red → green.
+- [x] 2.46 Bets: define a settled session and a previously issued quote; red → green.
+- [x] 2.47 Bets: define attempting a bet after settlement; red → green.
+- [x] 2.48 Bets: define checking rejection and unchanged balance after settlement; red → green.
+- [x] 2.49 Outcome: define a finished session and a participating driver; red → green.
+- [x] 2.50 Outcome: define submitting a winner for the finished session; red → green.
+- [x] 2.51 Outcome: define checking the recorded winner; red → green.
+- [x] 2.52 Outcome: define an unfinished session and a nonparticipant; red → green.
+- [x] 2.53 Outcome: define submitting that invalid outcome; red → green.
+- [x] 2.54 Outcome: define checking rejection and unsettled state; red → green.
+- [x] 2.55 Outcome: define an unknown session; red → green.
+- [x] 2.56 Outcome: define submitting an outcome for the unknown session; red → green.
+- [x] 2.57 Outcome: define checking rejection of the unknown session; red → green.
+- [x] 2.58 Settlement: define a finished session with winning and losing bets and their balances; red → green.
+- [x] 2.59 Settlement: define submitting its winning driver; red → green.
+- [x] 2.60 Settlement: define checking winning and losing statuses and exact balances; red → green.
+- [x] 2.61 Settlement: define an already settled session with a credited winner; red → green.
+- [x] 2.62 Settlement: define repeating the same outcome; red → green.
+- [x] 2.63 Settlement: define checking successful idempotent retry and unchanged balance; red → green.
+- [x] 2.64 Settlement: define a previously settled outcome; red → green.
+- [x] 2.65 Settlement: define submitting a conflicting winner; red → green.
+- [x] 2.66 Settlement: define checking conflict rejection and unchanged winner, statuses, and balances; red → green.
+- [x] 2.67 Settlement: define a finished session and an outstanding winning bet; red → green.
+- [x] 2.68 Settlement: define concurrent identical outcome submissions; red → green.
+- [x] 2.69 Settlement: define checking a winning status and exactly one payout; red → green.
+- [x] 2.70 REST contract: define an available mock F1 service; red → green.
+- [x] 2.71 REST contract: define requesting the event collection; red → green.
+- [x] 2.72 REST contract: define checking the `data` array and `meta` pagination envelope; red → green.
+- [x] 2.73 REST contract: define submitting an unknown-user bet through the API; red → green.
+- [x] 2.74 REST contract: define checking `data: null` and all required error fields; red → green.
+- [x] 2.75 REST contract: define three matching mock sessions; red → green.
+- [x] 2.76 REST contract: define requesting equality filters with page 2 and page size 2; red → green.
+- [x] 2.77 REST contract: define checking the remaining session and correct pagination metadata; red → green.
+- [x] 2.78 REST contract: define three mock service sessions; red → green.
+- [x] 2.79 REST contract: define requesting mock page 1 with page size 2; red → green.
+- [x] 2.80 REST contract: define checking two sessions and correct mock pagination metadata; red → green.
+- [x] 2.81 Add targeted tests for independent unfinished-event and nonparticipant rejection, quote/session mismatch, insufficient funds, and a bet-versus-settlement race; implement any uncovered behavior.
+- [x] 2.82 Add tests for transactional rollback, persisted state across restart, retry while the mock is unavailable, upstream failures, and seeding without balance resets; implement any uncovered behavior.
+- [x] 2.83 Document the supported Strapi-inspired subset, service contracts, mock fixtures, seeded user IDs, environment variables, and local run instructions.
+- [x] 2.84 Define acceptance steps for listing unsettled and settled session states; implement the Boolean `settled` field from persisted outcomes using red → green.
 
 ## 3. Completion
 
-- [ ] 3.1 Run the full acceptance suite with zero pending or undefined steps and generate the HTML report.
-- [ ] 3.2 Run Gherkin lint, service unit/integration tests, and concurrent PostgreSQL-backed verification.
-- [ ] 3.3 Run `openspec validate add-f1-betting-backend --type change --strict` before archive; resolve or explicitly report the known fenced-Gherkin validation incompatibility.
+- [x] 3.1 Run the full acceptance suite with zero pending or undefined steps and generate the HTML report.
+- [x] 3.2 Run Gherkin lint, service unit/integration tests, and concurrent PostgreSQL-backed verification.
+- [x] 3.3 Run `openspec validate add-f1-betting-backend --type change --strict` before archive; resolve or explicitly report the known fenced-Gherkin validation incompatibility.

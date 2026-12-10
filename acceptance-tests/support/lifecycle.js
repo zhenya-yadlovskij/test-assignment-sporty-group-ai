@@ -3,10 +3,10 @@ import { randomUUID } from 'node:crypto';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { waitForPostgres } from './postgres-readiness.js';
 
 const execFile = promisify(execFileCallback);
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // Each run owns a uniquely named, disposable container and its own Java processes.
 // No existing database, container, or service is ever stopped or reset.
@@ -17,15 +17,22 @@ export class SuiteLifecycle {
     this.containerAttempted = false;
   }
 
-  async build() {
-    await execFile('./gradlew', [':backend:bootJar', ':mock-f1-service:bootJar'], {
+  async build({ deterministicOdds = false, pastSessionFixture = false, unfinishedSessionFixture = false, threeSessionFixture = false } = {}) {
+    if ([pastSessionFixture, unfinishedSessionFixture, threeSessionFixture].filter(Boolean).length > 1)
+      throw new Error('Mock fixture variants cannot be combined');
+    const tasks = [':backend:bootJar', ':mock-f1-service:bootJar'];
+    if (deterministicOdds) tasks.push(':backend:acceptanceBootJar');
+    if (pastSessionFixture) tasks.push(':mock-f1-service:acceptanceBootJar');
+    if (unfinishedSessionFixture) tasks.push(':mock-f1-service:unfinishedAcceptanceBootJar');
+    if (threeSessionFixture) tasks.push(':mock-f1-service:threeSessionAcceptanceBootJar');
+    await execFile('./gradlew', tasks, {
       cwd: root, timeout: 180_000, maxBuffer: 10 * 1024 * 1024,
     });
   }
 
-  async start({ startBackend = true } = {}) {
+  async start({ startBackend = true, deterministicOdds = false, pastSessionFixture = false, unfinishedSessionFixture = false, threeSessionFixture = false } = {}) {
     try {
-      await this.build();
+      await this.build({ deterministicOdds, pastSessionFixture, unfinishedSessionFixture, threeSessionFixture });
       this.containerAttempted = true;
       await execFile('docker', [
         'run', '--detach', '--name', this.container,
@@ -36,16 +43,6 @@ export class SuiteLifecycle {
         'postgres:16-alpine',
       ], { timeout: 180_000 });
 
-      const deadline = Date.now() + 60_000;
-      while (true) {
-        try {
-          await execFile('docker', ['exec', this.container, 'pg_isready', '-U', 'f1', '-d', 'f1_acceptance']);
-          break;
-        } catch (error) {
-          if (Date.now() >= deadline) throw new Error('Test PostgreSQL did not become ready', { cause: error });
-          await pause(500);
-        }
-      }
       const { stdout } = await execFile('docker', ['port', this.container, '5432/tcp']);
       const port = stdout.trim().match(/:(\d+)$/)?.[1];
       if (!port) throw new Error(`Could not determine test PostgreSQL port: ${stdout}`);
@@ -56,11 +53,19 @@ export class SuiteLifecycle {
         user: 'f1',
         password: 'f1',
       };
+      await waitForPostgres(this.database);
 
-      this.mockUrl = await this.startJava('mock-f1-service/build/libs/mock-f1-service.jar', {
+      const mockJar = threeSessionFixture
+        ? 'mock-f1-service/build/libs/mock-f1-service-acceptance-three-sessions.jar'
+        : unfinishedSessionFixture
+        ? 'mock-f1-service/build/libs/mock-f1-service-acceptance-unfinished.jar'
+        : pastSessionFixture
+          ? 'mock-f1-service/build/libs/mock-f1-service-acceptance.jar'
+          : 'mock-f1-service/build/libs/mock-f1-service.jar';
+      this.mockUrl = await this.startJava(mockJar, {
         MOCK_F1_PORT: '0',
       });
-      if (startBackend) await this.startBackend(this.mockUrl);
+      if (startBackend) await this.startBackend(this.mockUrl, { deterministicOdds });
       return { mockUrl: this.mockUrl, backendUrl: this.backendUrl };
     } catch (error) {
       try {
@@ -72,11 +77,12 @@ export class SuiteLifecycle {
     }
   }
 
-  async startBackend(mockUrl) {
+  async startBackend(mockUrl, { deterministicOdds = false } = {}) {
     if (this.backendStartAttempted) throw new Error('Suite backend has already been started or attempted');
     if (!this.database || !mockUrl) throw new Error('Backend database and mock endpoint are required');
     this.backendStartAttempted = true;
-    this.backendUrl = await this.startJava('backend/build/libs/backend.jar', {
+    const jar = deterministicOdds ? 'backend/build/libs/backend-acceptance.jar' : 'backend/build/libs/backend.jar';
+    this.backendUrl = await this.startJava(jar, {
       BACKEND_PORT: '0',
       DATABASE_URL: `jdbc:postgresql://${this.database.host}:${this.database.port}/${this.database.database}`,
       DATABASE_USER: this.database.user,

@@ -2,7 +2,9 @@
 
 ## F1 betting service development
 
-The Java 17 / Spring Boot monorepository is currently a service skeleton.
+The Java 17 / Spring Boot monorepository contains a betting backend and a
+separately runnable mock F1 service. For the supported API subset, fixtures,
+configuration, and known limitations, see [F1 betting service guide](docs/f1-betting.md).
 Build and run its tests from the root (the Gradle wrapper downloads Gradle on
 first use):
 
@@ -32,14 +34,18 @@ The mock listens on port 8081 (`MOCK_F1_PORT`); the backend listens on 8080
 HTTP service. Default database credentials are for
 local development only.
 
-The mock currently provides two minimal sessions through `GET /api/sessions`,
+The mock currently provides five minimal sessions through `GET /api/sessions`,
 and `GET /api/events` retrieves them through the configured HTTP service.
-The backend applies equality filters to the first upstream page only; full
-upstream and requested pagination and mock-side filtering are not yet implemented.
+The backend fetches all upstream pages, applies equality filters, and paginates
+the results. The mock also supports the same equality filters and page controls.
 Event markets include participant names, numbers, random odds, and quote IDs.
-Flyway initializes the PostgreSQL quote table at backend startup; betting and
-settlement operations are not yet implemented. To also run the opt-in
-PostgreSQL quote-persistence test against a disposable database, set
+Flyway initializes the PostgreSQL tables at backend startup and seeds users
+ID 1 and ID 2 with EUR 100 each once, without resetting existing balances.
+The acceptance examples refer to those IDs as Alice and Bob; names are not
+stored on the user records. `POST /api/bets` accepts a quoted single bet;
+`POST /api/events/{id}/outcome` records a finished session's winning driver
+and settles its bets. To also run the opt-in PostgreSQL integration tests
+against a disposable database, set
 `TEST_DATABASE_URL` to its JDBC URL and optionally `TEST_DATABASE_USER` and
 `TEST_DATABASE_PASSWORD` (both default to `f1`) before running `./gradlew test`.
 

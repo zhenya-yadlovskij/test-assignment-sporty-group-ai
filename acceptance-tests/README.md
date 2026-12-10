@@ -35,8 +35,12 @@ or other runtime errors are separate failures and should be investigated.
 At suite startup the hooks build the backend and mock F1 service. For ordinary
 scenarios, they start a uniquely named disposable PostgreSQL container, then
 start the mock and backend on dynamically assigned ports, configuring the
-backend to use that database and mock. The hooks expose their URLs to the test
-process as `ACCEPTANCE_BACKEND_URL` and `ACCEPTANCE_MOCK_F1_URL`.
+backend to use that database and mock. Before starting Java, the hooks wait for
+an authenticated SQL query through the same host port and credentials the
+backend will use. Transient startup failures are retried within a deadline;
+configuration and authentication errors are reported. The hooks expose the
+service URLs to the test process as `ACCEPTANCE_BACKEND_URL` and
+`ACCEPTANCE_MOCK_F1_URL`.
 
 The **Start the mock independently** scenario is an exception: before it runs,
 the hooks stop the shared suite services and database if they were started by
@@ -50,6 +54,40 @@ For **Configure the backend data source**, the hooks instead start only the
 shared mock and database before the scenario. The When step starts the backend
 with that mock endpoint. If shared services were already running, the hooks
 stop them and create a fresh database before this scenario.
+
+For **Quote survives a later listing**, **List an unsettled session**, and
+**List a settled session**, the hooks also use a fresh disposable database and
+remove it after the scenario.
+
+**Seeded user places a bet**, **Unknown user**, **Accepted bet retains quoted
+odds**, **Reject invalid stakes**, **Reject mismatched quote**, **Concurrent
+bets cannot overspend**, **Bet on an unsettled past session**, **Bet after
+settlement**, **Finished session with a participating winner**, **Reject invalid
+outcomes**, **Reject an unknown session**, **Resolve winning and losing bets**,
+**Repeat an outcome**, **Conflicting outcome**, **Concurrent outcome
+submissions**, **Error response**, and **Mock service collection pagination**
+likewise start with fresh disposable
+databases and remove them afterward, so their preconditions do not depend on
+other scenarios.
+
+**Mock service collection pagination** alone uses the three-session acceptance
+mock artifact, built from `:mock-f1-service:threeSessionAcceptanceBootJar`.
+
+For **Accepted bet retains quoted odds** and **Resolve winning and losing
+bets** only, the suite also builds and runs `backend-acceptance.jar`, whose
+test-only odds source returns 3. Other scenarios run the normal backend
+artifact with its production odds source.
+
+For **Bet on an unsettled past session** only, the suite builds and runs
+`mock-f1-service-acceptance.jar`, which snapshots a yesterday-UTC session at
+startup; the backend remains the normal artifact. The Givens recheck the date
+and restart their isolated services if the fixture becomes stale across UTC
+midnight. Other scenarios use the normal mock artifact.
+
+For **Reject invalid outcomes** only, the suite builds and runs
+`mock-f1-service-acceptance-unfinished.jar`, where session 101 is unfinished
+and driver 22 is not a participant. Other scenarios retain their own fixture
+selection and the production mock is unchanged.
 
 The suite stops its own Java processes and removes its container after the run,
 including on handled startup failure. It does not reset an existing database or

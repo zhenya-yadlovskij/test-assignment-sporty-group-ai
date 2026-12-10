@@ -7,6 +7,8 @@ import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.IntSupplier;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
@@ -14,6 +16,10 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -22,11 +28,26 @@ import org.springframework.test.web.servlet.MockMvc;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 
 @EnabledIfEnvironmentVariable(named = "TEST_DATABASE_URL", matches = ".+")
 @SpringBootTest
 @AutoConfigureMockMvc
+@Import(MarketQuotePostgresTest.ControlledOdds.class)
 class MarketQuotePostgresTest {
+    private static final AtomicInteger controlledOddsCalls = new AtomicInteger();
+
+    @TestConfiguration
+    static class ControlledOdds {
+        @Bean
+        @Primary
+        IntSupplier controlledOdds() {
+            return () -> {
+                controlledOddsCalls.incrementAndGet();
+                return 3;
+            };
+        }
+    }
     private static final HttpServer upstream = startUpstream();
 
     @Autowired MockMvc http;
@@ -84,6 +105,42 @@ class MarketQuotePostgresTest {
             assertEquals("quote-event", stored.get("event_id"));
             assertEquals(17, stored.get("driver_number"));
             assertEquals(odds, stored.get("odds"));
+        }
+    }
+
+    @Test
+    void issuesQuotesUsingTheInjectedOddsSource() throws Exception {
+        int before = controlledOddsCalls.get();
+        JsonNode quote = offer();
+        assertEquals(before + 1, controlledOddsCalls.get());
+        assertEquals(3, quote.path("odds").asInt());
+        assertEquals(3, database.queryForObject("select odds from market_quotes where id = ?",
+                Integer.class, UUID.fromString(quote.path("quoteId").asText())));
+    }
+
+    @Test
+    void reportsAnEventWithoutAnOutcomeAsUnsettled() throws Exception {
+        database.update("delete from session_outcomes where event_id in (?, ?)", "quote-event", "other-event");
+        database.update("insert into session_outcomes (event_id, winning_driver_number) values (?, ?)", "other-event", 17);
+        try {
+            http.perform(get("/api/events"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data[0].settled").value(false));
+        } finally {
+            database.update("delete from session_outcomes where event_id = ?", "other-event");
+        }
+    }
+
+    @Test
+    void reportsAnEventWithAnOutcomeAsSettled() throws Exception {
+        database.update("delete from session_outcomes where event_id = ?", "quote-event");
+        database.update("insert into session_outcomes (event_id, winning_driver_number) values (?, ?)", "quote-event", 17);
+        try {
+            http.perform(get("/api/events"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data[0].settled").value(true));
+        } finally {
+            database.update("delete from session_outcomes where event_id = ?", "quote-event");
         }
     }
 

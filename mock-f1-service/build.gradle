@@ -1,0 +1,31 @@
+sourceSets {
+    acceptanceSupport {
+        compileClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
+        runtimeClasspath += output + compileClasspath
+    }
+    test {
+        compileClasspath += sourceSets.acceptanceSupport.output
+        runtimeClasspath += sourceSets.acceptanceSupport.output
+    }
+}
+
+tasks.register('acceptanceBootJar', org.springframework.boot.gradle.tasks.bundling.BootJar) {
+    archiveClassifier = 'acceptance'
+    mainClass = 'com.example.acceptance.AcceptanceMockF1'
+    targetJavaVersion = JavaVersion.VERSION_17
+    classpath = sourceSets.main.runtimeClasspath + sourceSets.acceptanceSupport.output
+}
+
+tasks.register('unfinishedAcceptanceBootJar', org.springframework.boot.gradle.tasks.bundling.BootJar) {
+    archiveClassifier = 'acceptance-unfinished'
+    mainClass = 'com.example.acceptance.UnfinishedAcceptanceMockF1'
+    targetJavaVersion = JavaVersion.VERSION_17
+    classpath = sourceSets.main.runtimeClasspath + sourceSets.acceptanceSupport.output
+}
+
+tasks.register('threeSessionAcceptanceBootJar', org.springframework.boot.gradle.tasks.bundling.BootJar) {
+    archiveClassifier = 'acceptance-three-sessions'
+    mainClass = 'com.example.acceptance.ThreeSessionAcceptanceMockF1'
+    targetJavaVersion = JavaVersion.VERSION_17
+    classpath = sourceSets.main.runtimeClasspath + sourceSets.acceptanceSupport.output
+}

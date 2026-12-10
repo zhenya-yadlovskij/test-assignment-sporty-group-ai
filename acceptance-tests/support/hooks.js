@@ -15,15 +15,52 @@ Before({ timeout: 300_000 }, async function ({ pickle }) {
   const configureBackendScenario =
     pickle.name === 'Configure the backend data source' &&
     pickle.uri.endsWith('/monorepo-service-runtime/spec.feature');
+  const isolatedQuoteScenario =
+    ['Quote survives a later listing', 'List an unsettled session', 'List a settled session'].includes(pickle.name) &&
+    pickle.uri.endsWith('/f1-session-discovery/spec.feature');
+  const deterministicOddsScenario =
+    (pickle.name === 'Accepted bet retains quoted odds' &&
+      pickle.uri.endsWith('/single-bet-placement/spec.feature')) ||
+    (pickle.name === 'Resolve winning and losing bets' &&
+      pickle.uri.endsWith('/session-outcome-settlement/spec.feature'));
+  const pastSessionScenario =
+    pickle.name === 'Bet on an unsettled past session' &&
+    pickle.uri.endsWith('/single-bet-placement/spec.feature');
+  const unfinishedOutcomeScenario =
+    pickle.name === 'Reject invalid outcomes' &&
+    pickle.uri.endsWith('/session-outcome-settlement/spec.feature');
+  const threeSessionScenario =
+    pickle.name === 'Mock service collection pagination' &&
+    pickle.uri.endsWith('/strapi-rest-api-contract/spec.feature');
+  const isolatedSeedScenario =
+    ['Seeded user places a bet', 'Unknown user', 'Accepted bet retains quoted odds', 'Reject invalid stakes',
+      'Reject mismatched quote', 'Concurrent bets cannot overspend', 'Bet on an unsettled past session',
+      'Bet after settlement'].includes(pickle.name) &&
+    pickle.uri.endsWith('/single-bet-placement/spec.feature');
+  const isolatedErrorScenario =
+    ['Error response', 'Mock service collection pagination'].includes(pickle.name) &&
+    pickle.uri.endsWith('/strapi-rest-api-contract/spec.feature');
+  const isolatedOutcomeScenario =
+    ['Finished session with a participating winner', 'Reject invalid outcomes', 'Reject an unknown session',
+      'Resolve winning and losing bets', 'Repeat an outcome', 'Conflicting outcome',
+      'Concurrent outcome submissions'].includes(pickle.name) &&
+    pickle.uri.endsWith('/session-outcome-settlement/spec.feature');
+  this.isolatedDatabaseScenario = isolatedQuoteScenario || isolatedSeedScenario || isolatedErrorScenario || isolatedOutcomeScenario;
 
-  if ((independentMockScenario || configureBackendScenario) && running) {
+  if ((independentMockScenario || configureBackendScenario || this.isolatedDatabaseScenario) && running) {
     await suite.stop();
     running = false;
     delete process.env.ACCEPTANCE_BACKEND_URL;
     delete process.env.ACCEPTANCE_MOCK_F1_URL;
   }
   if (!independentMockScenario && !running) {
-    const { backendUrl, mockUrl } = await suite.start({ startBackend: !configureBackendScenario });
+    const { backendUrl, mockUrl } = await suite.start({
+      startBackend: !configureBackendScenario,
+      deterministicOdds: deterministicOddsScenario,
+      pastSessionFixture: pastSessionScenario,
+      unfinishedSessionFixture: unfinishedOutcomeScenario,
+      threeSessionFixture: threeSessionScenario,
+    });
     running = true;
     if (backendUrl) process.env.ACCEPTANCE_BACKEND_URL = backendUrl;
     process.env.ACCEPTANCE_MOCK_F1_URL = mockUrl;
@@ -35,11 +72,24 @@ Before({ timeout: 300_000 }, async function ({ pickle }) {
     if (!configureBackendScenario) process.env.ACCEPTANCE_BACKEND_URL = suite.backendUrl;
     this.backendDatabase = suite.database;
     this.runtimeSuite = suite;
+    if (pastSessionScenario) {
+      this.refreshPastSessionServices = async () => {
+        await suite.stop();
+        running = false;
+        delete process.env.ACCEPTANCE_BACKEND_URL;
+        delete process.env.ACCEPTANCE_MOCK_F1_URL;
+        const { backendUrl, mockUrl } = await suite.start({ pastSessionFixture: true });
+        running = true;
+        process.env.ACCEPTANCE_BACKEND_URL = backendUrl;
+        process.env.ACCEPTANCE_MOCK_F1_URL = mockUrl;
+        this.backendDatabase = suite.database;
+      };
+    }
   }
 });
 
 After({ timeout: 60_000 }, async function () {
-  if (!this.mockProxy) return;
+  if (!this.mockProxy && !this.isolatedDatabaseScenario) return;
   try {
     await suite.stop();
     running = false;
