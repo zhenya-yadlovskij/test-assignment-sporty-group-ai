@@ -29,7 +29,7 @@ For each pending step, use the existing acceptance runner: establish the failing
 - [x] 3.5 Swagger: implement the step opening its documentation — red → green → commit.
 - [x] 3.6 Swagger: implement the maintained-contract availability assertion for both services — red → green → commit.
 - [x] 3.7 Compatibility: implement the step establishing an existing supported endpoint for each service — red → green → commit.
-- [ ] 3.8 Compatibility: implement the step sending a previously supported request to each service — red → green → commit.
+- [x] 3.8 Compatibility: implement the step sending a previously supported request to each service — red → green → commit.
 - [ ] 3.9 Compatibility: implement assertions against the captured status, headers, and wire format baseline for both services — red → green → commit.
 - [ ] 3.10 Invalid requests: implement the previously invalid request setup — red → green → commit.
 - [ ] 3.11 Invalid requests: implement the validation action step — red → green → commit.

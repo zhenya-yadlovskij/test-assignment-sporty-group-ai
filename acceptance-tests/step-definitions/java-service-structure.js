@@ -210,32 +210,46 @@ Given('a client uses an existing supported service endpoint', function () {
 });
 
 When('the client sends a previously supported request', async function () {
-  const request = this.compatibilityRequest;
+  const requests = this.compatibilityRequests;
   const suite = this.runtimeSuite;
-  assert.ok(request && suite?.backendUrl, 'Given and lifecycle hooks must provide the request and running backend');
-  assert.equal(request.serviceName, 'backend');
-  assert.equal(request.method, 'GET');
-  assert.equal(request.path, '/api/events');
-  const expectedUrl = new URL(request.path, suite.backendUrl);
-  assert.equal(new URL(request.url).origin, expectedUrl.origin,
-    'Compatibility request must use the lifecycle-owned backend');
-  assert.equal(request.url, expectedUrl.href, 'Compatibility request must target the selected backend endpoint');
+  assert.ok(Array.isArray(requests) && suite?.backendUrl && suite?.mockUrl,
+    'Given and lifecycle hooks must provide both requests and running service URLs');
+  const services = {
+    backend: { baseUrl: suite.backendUrl, method: 'GET', path: '/api/events' },
+    'mock F1 service': { baseUrl: suite.mockUrl, method: 'GET', path: '/api/sessions' },
+  };
+  assert.equal(requests.length, Object.keys(services).length,
+    'Given must define one compatibility request for each lifecycle-owned service');
 
-  const response = await fetch(request.url, {
-    method: request.method,
-    headers: { Accept: 'application/json' },
-    signal: AbortSignal.timeout(10_000),
-  });
-  const headers = {
-    contentType: response.headers.get('content-type'),
-  };
-  const cacheControl = response.headers.get('cache-control');
-  if (cacheControl !== null) headers.cacheControl = cacheControl;
-  this.compatibilityResponse = {
-    status: response.status,
-    headers,
-    body: await response.text(),
-  };
+  const results = {};
+  for (const request of requests) {
+    const expected = services[request.serviceName];
+    assert.ok(expected, `Unexpected compatibility service: ${request.serviceName}`);
+    assert.equal(request.method, expected.method, `${request.serviceName} compatibility method must match`);
+    assert.equal(request.path, expected.path, `${request.serviceName} compatibility path must match`);
+    const expectedUrl = new URL(expected.path, expected.baseUrl);
+    assert.equal(request.url, expectedUrl.href,
+      `${request.serviceName} compatibility request must target its lifecycle-owned endpoint`);
+    assert.equal(request.baseUrl, expected.baseUrl,
+      `${request.serviceName} compatibility request must use its lifecycle-owned base URL`);
+    assert.equal(results[request.serviceName], undefined,
+      `Only one compatibility request is expected for ${request.serviceName}`);
+
+    const response = await fetch(request.url, {
+      method: request.method,
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(10_000),
+    });
+    const headers = { contentType: response.headers.get('content-type') };
+    const cacheControl = response.headers.get('cache-control');
+    if (cacheControl !== null) headers.cacheControl = cacheControl;
+    results[request.serviceName] = {
+      status: response.status,
+      headers,
+      body: await response.text(),
+    };
+  }
+  this.compatibilityResponses = results;
 });
 
 When('a developer opens its Swagger documentation', async function () {
