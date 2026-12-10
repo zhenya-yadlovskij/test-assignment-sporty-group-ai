@@ -164,6 +164,31 @@ Given('either service is running', async function () {
   this.documentationService = service;
 });
 
+Given('a client uses an existing supported service endpoint', function () {
+  const suite = this.runtimeSuite;
+  assert.ok(suite?.backendUrl, 'Acceptance lifecycle must provide the running backend URL');
+  const service = {
+    serviceName: 'backend',
+    baseUrl: suite.backendUrl,
+    method: 'GET',
+    path: '/api/events',
+  };
+  this.compatibilityRequest = {
+    ...service,
+    url: new URL(service.path, service.baseUrl).href,
+    expectedBaseline: {
+      status: 200,
+      contentType: 'application/json',
+      envelopeKeys: ['data', 'meta'],
+      dataType: 'array',
+      firstEventFields: ['id', 'endTime', 'market'],
+      paginationPath: 'meta.pagination',
+      paginationFields: ['page', 'pageSize', 'pageCount', 'total'],
+      defaultPagination: { page: 1, pageSize: 25 },
+    },
+  };
+});
+
 When('a developer opens its Swagger documentation', async function () {
   const service = this.documentationService;
   assert.ok(service?.baseUrl, 'Given must select a running service for documentation inspection');
