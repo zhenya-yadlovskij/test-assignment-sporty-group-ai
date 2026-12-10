@@ -114,50 +114,80 @@ async function requestJson(url, options = {}) {
   return body;
 }
 
-const mockBody = await requestJson(new URL('/api/sessions', mockUrl));
-if (!Array.isArray(mockBody.data)) fail('Mock session discovery returned invalid data');
-const mockSession = mockBody.data.find((session) => String(session.id) === eventId);
-if (!mockSession) fail(`Mock session ${eventId} was not discovered`);
-if (!Array.isArray(mockSession.participants) ||
-    !mockSession.participants.some((participant) => Number(participant.number) === driverId)) {
-  fail(`Mock session ${eventId} does not contain driver ${driverId}`);
+async function runStage(name, operation) {
+  try {
+    const value = await operation();
+    console.log(`PASS ${name}`);
+    return { value, failed: false };
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    console.log(`FAIL ${name}: ${reason}`);
+    return { failed: true };
+  }
 }
 
-const backendBody = await requestJson(new URL('/api/events', backendUrl));
-if (!Array.isArray(backendBody.data)) fail('Backend event discovery returned invalid data');
-const event = backendBody.data.find((candidate) => String(candidate.id) === eventId);
-if (!event) fail(`Backend event ${eventId} was not discovered`);
-const driver = event.market?.find((candidate) => Number(candidate.number) === driverId);
-if (!driver?.quoteId) fail(`Backend event ${eventId} has no generated quote for driver ${driverId}`);
-console.log('PASS discovery');
+function skipStage(name, blockedBy) {
+  console.log(`SKIP ${name}: blocked by ${blockedBy}`);
+}
 
-const betBody = await requestJson(new URL('/api/bets', backendUrl), {
-  method: 'POST',
-  headers: { 'content-type': 'application/json' },
-  body: JSON.stringify({
-    data: {
-      userId,
-      eventId,
-      driverId,
-      stake,
-      quoteId: driver.quoteId,
-    },
-  }),
+const discovery = await runStage('discovery', async () => {
+  const mockBody = await requestJson(new URL('/api/sessions', mockUrl));
+  if (!Array.isArray(mockBody.data)) fail('Mock session discovery returned invalid data');
+  const mockSession = mockBody.data.find((session) => String(session.id) === eventId);
+  if (!mockSession) fail(`Mock session ${eventId} was not discovered`);
+  if (!Array.isArray(mockSession.participants) ||
+      !mockSession.participants.some((participant) => Number(participant.number) === driverId)) {
+    fail(`Mock session ${eventId} does not contain driver ${driverId}`);
+  }
+
+  const backendBody = await requestJson(new URL('/api/events', backendUrl));
+  if (!Array.isArray(backendBody.data)) fail('Backend event discovery returned invalid data');
+  const event = backendBody.data.find((candidate) => String(candidate.id) === eventId);
+  if (!event) fail(`Backend event ${eventId} was not discovered`);
+  const driver = event.market?.find((candidate) => Number(candidate.number) === driverId);
+  if (!driver?.quoteId) fail(`Backend event ${eventId} has no generated quote for driver ${driverId}`);
+  return driver;
 });
-if (!betBody.data?.id) fail('Bet placement response did not include a bet ID');
-console.log('PASS single-bet');
-
-const settlementBody = await requestJson(
-  new URL(`/api/events/${encodeURIComponent(eventId)}/outcome`, backendUrl),
-  {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ data: { winnerDriverId: driverId } }),
-  },
-);
-if (String(settlementBody.data?.eventId) !== eventId ||
-    Number(settlementBody.data?.winnerDriverId) !== driverId) {
-  fail('Settlement response did not confirm the requested event and winner');
+if (discovery.failed) {
+  skipStage('single-bet', 'discovery');
+  skipStage('settlement', 'discovery');
+  process.exitCode = 1;
+} else {
+  const singleBet = await runStage('single-bet', async () => {
+    const betBody = await requestJson(new URL('/api/bets', backendUrl), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        data: {
+          userId,
+          eventId,
+          driverId,
+          stake,
+          quoteId: discovery.value.quoteId,
+        },
+      }),
+    });
+    if (!betBody.data?.id) fail('Bet placement response did not include a bet ID');
+  });
+  if (singleBet.failed) {
+    skipStage('settlement', 'single-bet');
+    process.exitCode = 1;
+  } else {
+    const settlement = await runStage('settlement', async () => {
+      const settlementBody = await requestJson(
+        new URL(`/api/events/${encodeURIComponent(eventId)}/outcome`, backendUrl),
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ data: { winnerDriverId: driverId } }),
+        },
+      );
+      if (String(settlementBody.data?.eventId) !== eventId ||
+          Number(settlementBody.data?.winnerDriverId) !== driverId) {
+        fail('Settlement response did not confirm the requested event and winner');
+      }
+    });
+    if (settlement.failed) process.exitCode = 1;
+  }
 }
-console.log('PASS settlement');
 NODE

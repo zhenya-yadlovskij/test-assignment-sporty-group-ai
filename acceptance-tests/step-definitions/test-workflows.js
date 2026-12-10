@@ -190,6 +190,101 @@ Then('the script checks representative scenarios including placing a single bet 
     'The final balance must include the winning payout, including the returned stake');
 });
 
+Then('it reports whether the scenarios passed', { timeout: 90_000 }, async function () {
+  const successfulRun = this.smokeTestScriptResult;
+  assert.ok(successfulRun, 'The smoke-test script When must capture its process result');
+  const successfulOutput = `${successfulRun.stdout}\n${successfulRun.stderr}`;
+  for (const stage of ['discovery', 'single-bet', 'settlement']) {
+    const passLines = successfulOutput.split(/\r?\n/).filter((line) =>
+      new RegExp(`^PASS ${stage}(?:\\s|:|$)`).test(line));
+    const failureLines = successfulOutput.split(/\r?\n/).filter((line) =>
+      new RegExp(`^FAIL ${stage}(?:\\s|:|$)`).test(line));
+    assert.equal(passLines.length, 1,
+      `The successful smoke run must report exactly one PASS ${stage} line; output: ${successfulOutput}`);
+    assert.equal(failureLines.length, 0,
+      `The successful smoke run must not report FAIL ${stage}; output: ${successfulOutput}`);
+  }
+
+  const configuration = this.smokeTestConfiguration;
+  assert.ok(configuration, 'The smoke-test Given must establish its configuration');
+  assert.equal(configuration.database.database, expectedSmokeDatabase,
+    `The smoke-test probe may connect only to ${expectedSmokeDatabase}`);
+  const databaseIdentity = await inspectDatabase(configuration.database);
+  assert.equal(databaseIdentity.database, expectedSmokeDatabase,
+    `PostgreSQL must confirm the disposable ${expectedSmokeDatabase} database`);
+
+  const beforeProbe = await readSettlementState(configuration.database);
+  const untouchedUser = beforeProbe.users.find((user) => Number(user.id) === 1);
+  assert.ok(untouchedUser, 'Seeded probe user 1 must exist');
+  assert.equal(BigInt(untouchedUser.balance_cents), 10_000n,
+    'Untouched probe user 1 must have EUR 100 before the probe');
+
+  const probeEventId = `smoke-missing-${randomUUID()}`;
+  const probeResult = {
+    exitCode: null,
+    stdout: '',
+    stderr: '',
+    spawnError: null,
+    signal: null,
+    timedOut: false,
+  };
+  const probeEnvironment = {
+    ...process.env,
+    SMOKE_BACKEND_URL: configuration.backendUrl,
+    SMOKE_MOCK_F1_URL: configuration.mockUrl,
+    SMOKE_DATABASE_URL: `jdbc:postgresql://${configuration.database.host}:${configuration.database.port}/${configuration.database.database}`,
+    SMOKE_DATABASE_NAME: expectedSmokeDatabase,
+    SMOKE_DATABASE_USER: configuration.database.user,
+    SMOKE_DATABASE_PASSWORD: configuration.database.password,
+    SMOKE_USER_ID: '1',
+    SMOKE_EVENT_ID: probeEventId,
+    SMOKE_DRIVER_ID: '11',
+    SMOKE_STAKE: '1.00',
+  };
+  try {
+    const execution = await execFileAsync(successfulRun.scriptPath, [], {
+      cwd: root,
+      encoding: 'utf8',
+      timeout: 80_000,
+      maxBuffer: 20 * 1024 * 1024,
+      env: probeEnvironment,
+    });
+    probeResult.exitCode = 0;
+    probeResult.stdout = execution.stdout;
+    probeResult.stderr = execution.stderr;
+  } catch (error) {
+    probeResult.exitCode = Number.isInteger(error.code) ? error.code : null;
+    probeResult.stdout = error.stdout ?? '';
+    probeResult.stderr = error.stderr ?? '';
+    probeResult.signal = error.signal ?? null;
+    probeResult.timedOut = Boolean(error.killed) || error.code === 'ETIMEDOUT';
+    if (!Number.isInteger(error.code)) {
+      probeResult.spawnError = { code: error.code ?? null, message: error.message };
+    }
+  }
+  this.smokeTestFailureProbeResult = probeResult;
+
+  assert.equal(probeResult.spawnError, null,
+    `The smoke-test probe must spawn successfully: ${probeResult.spawnError?.message ?? ''}`);
+  assert.equal(probeResult.timedOut, false, 'The non-mutating smoke-test probe must not time out');
+  assert.equal(probeResult.signal, null, 'The smoke-test probe must exit normally without a signal');
+  assert.ok(Number.isInteger(probeResult.exitCode), 'The smoke-test probe must report an integer exit status');
+  assert.notEqual(probeResult.exitCode, 0,
+    'The smoke-test probe must fail because its event is absent from the mock fixture');
+
+  const afterProbeIdentity = await inspectDatabase(configuration.database);
+  assert.equal(afterProbeIdentity.database, expectedSmokeDatabase,
+    `The smoke-test probe must leave PostgreSQL on ${expectedSmokeDatabase}`);
+  assert.deepEqual(await readSettlementState(configuration.database), beforeProbe,
+    'The discovery failure probe must leave seeded users, bets, and outcomes unchanged');
+
+  const probeOutput = `${probeResult.stdout}\n${probeResult.stderr}`;
+  for (const status of ['FAIL discovery', 'SKIP single-bet', 'SKIP settlement']) {
+    assert.ok(probeOutput.split(/\r?\n/).some((line) => line.startsWith(status)),
+      `The failed probe must report ${status}; output: ${probeOutput}`);
+  }
+});
+
 Given('at least one test fails', async function () {
   for (let attempt = 0; attempt < 5; attempt += 1) {
     const token = randomUUID().replaceAll('-', '');
