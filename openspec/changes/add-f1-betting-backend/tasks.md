@@ -1,37 +1,37 @@
 ## 1. First-time setup
 
-- [ ] 1.1 Confirm the acceptance stack from `openspec/config.yaml`; if `stack:` is absent, ask the user to choose JavaScript or Python, add it as a specs-zone edit, and commit that edit separately before scaffolding.
-- [ ] 1.2 Create the monorepository skeleton with independently bootable Java backend and mock F1 service, root build entry point, PostgreSQL configuration, and documented startup commands.
-- [ ] 1.3 Create an independent root `acceptance-tests/` project using the selected stack; arrange suite startup and shutdown for both services and the test database.
-- [ ] 1.4 Copy the selected acceptance-test-authoring reference runner files verbatim and configure extraction of effective fenced-Gherkin specifications, excluding archived changes.
-- [ ] 1.5 Configure the single acceptance command to generate an HTML report in `acceptance-tests/reports/`.
-- [ ] 1.6 Add extraction and Gherkin lint commands; ignore extracted features and generated reports.
-- [ ] 1.7 Document acceptance prerequisites, execution, and report location in `acceptance-tests/README.md`.
+- [x] 1.1 Confirm the acceptance stack from `openspec/config.yaml`; if `stack:` is absent, ask the user to choose JavaScript or Python, add it as a specs-zone edit, and commit that edit separately before scaffolding.
+- [x] 1.2 Create the monorepository skeleton with independently bootable Java backend and mock F1 service, root build entry point, PostgreSQL configuration, and documented startup commands.
+- [x] 1.3 Create an independent root `acceptance-tests/` project using the selected stack; arrange suite startup and shutdown for both services and the test database.
+- [x] 1.4 Copy the selected acceptance-test-authoring reference runner files verbatim and configure extraction of effective fenced-Gherkin specifications, excluding archived changes.
+- [x] 1.5 Configure the single acceptance command to generate an HTML report in `acceptance-tests/reports/`.
+- [x] 1.6 Add extraction and Gherkin lint commands; ignore extracted features and generated reports.
+- [x] 1.7 Document acceptance prerequisites, execution, and report location in `acceptance-tests/README.md`.
 
 ## 2. Step definitions and implementation
 
 For each pending step, add its acceptance definition, establish the appropriate failing behavior, implement the smallest change, and make the relevant scenario pass before proceeding. Delegate acceptance and source work according to project instructions; commit checkpoints only with user authorization.
 
-- [ ] 2.1 Runtime: define the built-monorepository precondition; red → green.
-- [ ] 2.2 Runtime: define starting only the mock service; red → green.
-- [ ] 2.3 Runtime: define checking its HTTP session collection; red → green.
-- [ ] 2.4 Runtime: define a running mock at a configured endpoint and an available backend database; red → green.
-- [ ] 2.5 Runtime: define starting the backend with the mock endpoint; red → green.
-- [ ] 2.6 Runtime: define verifying backend retrieval from the mock; red → green.
-- [ ] 2.7 Discovery: define fixture setup for session type, year, and country; red → green.
-- [ ] 2.8 Discovery: define requesting combined filters; red → green.
-- [ ] 2.9 Discovery: define checking matching session identifiers and end times; red → green.
-- [ ] 2.10 Discovery: define checking that nonmatching sessions are excluded; red → green.
-- [ ] 2.11 Discovery: define a fixture with no matching sessions; red → green.
-- [ ] 2.12 Discovery: define requesting a filter combination with no matches; red → green.
-- [ ] 2.13 Discovery: define checking an empty list; red → green.
-- [ ] 2.14 Discovery: define a fixture containing two sessions; red → green.
-- [ ] 2.15 Discovery: define requesting sessions without filters; red → green.
-- [ ] 2.16 Discovery: define checking that both sessions are returned; red → green.
-- [ ] 2.17 Markets: define session participants with driver names and numbers; red → green.
-- [ ] 2.18 Markets: define listing the participant session; red → green.
-- [ ] 2.19 Markets: define checking participant names and numbers; red → green.
-- [ ] 2.20 Markets: define checking quote identifiers and odds in the allowed range; red → green.
+- [x] 2.1 Runtime: define the built-monorepository precondition; red → green.
+- [x] 2.2 Runtime: define starting only the mock service; red → green.
+- [x] 2.3 Runtime: define checking its HTTP session collection; red → green.
+- [x] 2.4 Runtime: define a running mock at a configured endpoint and an available backend database; red → green.
+- [x] 2.5 Runtime: define starting the backend with the mock endpoint; red → green.
+- [x] 2.6 Runtime: define verifying backend retrieval from the mock; red → green.
+- [x] 2.7 Discovery: define fixture setup for session type, year, and country; red → green.
+- [x] 2.8 Discovery: define requesting combined filters; red → green.
+- [x] 2.9 Discovery: define checking matching session identifiers and end times; red → green.
+- [x] 2.10 Discovery: define checking that nonmatching sessions are excluded; red → green.
+- [x] 2.11 Discovery: define a fixture with no matching sessions; red → green.
+- [x] 2.12 Discovery: define requesting a filter combination with no matches; red → green.
+- [x] 2.13 Discovery: define checking an empty list; red → green.
+- [x] 2.14 Discovery: define a fixture containing two sessions; red → green.
+- [x] 2.15 Discovery: define requesting sessions without filters; red → green.
+- [x] 2.16 Discovery: define checking that both sessions are returned; red → green.
+- [x] 2.17 Markets: define session participants with driver names and numbers; red → green.
+- [x] 2.18 Markets: define listing the participant session; red → green.
+- [x] 2.19 Markets: define checking participant names and numbers; red → green.
+- [x] 2.20 Markets: define checking quote identifiers and odds in the allowed range; red → green.
 - [ ] 2.21 Markets: define a previously received quote for an unsettled session; red → green.
 - [ ] 2.22 Markets: define listing the same session again; red → green.
 - [ ] 2.23 Markets: define verifying the earlier quote remains usable until settlement; red → green.

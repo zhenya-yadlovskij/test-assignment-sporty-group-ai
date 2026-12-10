@@ -12,6 +12,7 @@ out/
 coverage/
 
 # Runtime and package-manager caches
+.gradle/
 .cache/
 .parcel-cache/
 .turbo/

@@ -1,0 +1,18 @@
+{
+  "name": "f1-betting-acceptance-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "cucumber-js",
+    "test:specs": "cucumber-js -p specs",
+    "extract:specs": "node extract-gherkin.cjs",
+    "lint:specs": "node extract-gherkin.cjs && gherkin-lint .extracted"
+  },
+  "devDependencies": {
+    "@cucumber/cucumber": "11.3.0",
+    "cheerio": "1.0.0",
+    "gherkin-lint": "4.2.4",
+    "glob": "10.4.5",
+    "pg": "8.23.1"
+  }
+}

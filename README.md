@@ -1,5 +1,48 @@
 # Intent-Driven Template
 
+## F1 betting service development
+
+The Java 17 / Spring Boot monorepository is currently a service skeleton.
+Build and run its tests from the root (the Gradle wrapper downloads Gradle on
+first use):
+
+```sh
+./gradlew build
+```
+
+Start a local PostgreSQL database for the backend, for example:
+
+```sh
+docker run --name f1-postgres -e POSTGRES_DB=f1_betting \
+  -e POSTGRES_USER=f1 -e POSTGRES_PASSWORD=f1 -p 5432:5432 -d postgres:16
+```
+
+In separate terminals, start either or both services independently:
+
+```sh
+./gradlew :mock-f1-service:bootRun
+./gradlew :backend:bootRun
+```
+
+The mock listens on port 8081 (`MOCK_F1_PORT`); the backend listens on 8080
+(`BACKEND_PORT`). Configure the backend PostgreSQL connection using
+`DATABASE_URL` (a JDBC URL, default `jdbc:postgresql://localhost:5432/f1_betting`),
+`DATABASE_USER` (default `f1`), and `DATABASE_PASSWORD` (default `f1`).
+`F1_SERVICE_URL` defaults to `http://localhost:8081` and configures the upstream
+HTTP service. Default database credentials are for
+local development only.
+
+The mock currently provides two minimal sessions through `GET /api/sessions`,
+and `GET /api/events` retrieves them through the configured HTTP service.
+The backend applies equality filters to the first upstream page only; full
+upstream and requested pagination and mock-side filtering are not yet implemented.
+Event markets include participant names, numbers, random odds, and quote IDs.
+Flyway initializes the PostgreSQL quote table at backend startup; betting and
+settlement operations are not yet implemented. To also run the opt-in
+PostgreSQL quote-persistence test against a disposable database, set
+`TEST_DATABASE_URL` to its JDBC URL and optionally `TEST_DATABASE_USER` and
+`TEST_DATABASE_PASSWORD` (both default to `f1`) before running `./gradlew test`.
+
 An [OpenSpec](https://github.com/Fission-AI/OpenSpec) template for Intent-Driven Development using OpenCode, Codex CLI, GitHub Copilot CLI, and Claude Code with the `proposal -> specs -> design -> adr -> tasks` workflow and optional collaboration workflows.
 
 ## What's New In 2.0
