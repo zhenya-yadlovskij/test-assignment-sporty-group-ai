@@ -1,0 +1,14 @@
+openapi: 3.0.3
+info:
+  title: Backend API
+  version: 1.0.0
+paths:
+  /api/events:
+    get:
+      responses:
+        '200':
+          description: Events retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: object

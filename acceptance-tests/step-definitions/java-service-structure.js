@@ -113,6 +113,24 @@ Given('Java 25 is available to the local workflows', async function () {
   this.localJavaVersion = versionOutput.trim();
 });
 
+Given('the OpenAPI contract for either service', async function () {
+  const contract = {
+    serviceName: 'backend',
+    path: path.join(root, 'backend/src/main/openapi/openapi.yaml'),
+  };
+  let source;
+  try {
+    source = await readFile(contract.path, 'utf8');
+  } catch (error) {
+    if (error.code === 'ENOENT') {
+      assert.fail(`Expected the version-controlled backend OpenAPI contract at ${contract.path}, but the file is absent`);
+    }
+    throw error;
+  }
+  assert.ok(source.trim(), `Backend OpenAPI contract must not be empty: ${contract.path}`);
+  this.openApiContract = contract;
+});
+
 Given('a service has an existing environment variable override', async function () {
   const configuration = await backendPortConfiguration();
   assert.equal(configuration.placeholder, '${BACKEND_PORT:8080}',
