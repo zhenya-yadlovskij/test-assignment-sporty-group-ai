@@ -7,7 +7,7 @@ import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { load } from 'cheerio';
-import { inspectDatabase, readSettlementState } from '../support/database.js';
+import { inspectDatabase, readMarketQuote, readSettlementState } from '../support/database.js';
 import { BettingBackend } from '../support/pages/betting-backend.js';
 import { MockF1Service } from '../support/pages/mock-f1-service.js';
 
@@ -143,6 +143,51 @@ When('a developer runs the smoke-test script', { timeout: 125_000 }, async funct
     }
   }
   this.smokeTestScriptResult = result;
+});
+
+Then('the script checks representative scenarios including placing a single bet and settlement', async function () {
+  const result = this.smokeTestScriptResult;
+  assert.ok(result, 'The smoke-test script When must capture its process result');
+  assert.equal(result.spawnError, null,
+    `The smoke-test script must spawn successfully: ${result.spawnError?.message ?? ''}`);
+  assert.equal(result.timedOut, false, 'The smoke-test script must finish before its timeout');
+  assert.equal(result.signal, null, 'The smoke-test script must exit normally without a signal');
+  assert.equal(result.exitCode, 0,
+    `The smoke-test script must pass; stderr: ${result.stderr}`);
+
+  const configuration = this.smokeTestConfiguration;
+  const data = this.smokeTestData;
+  assert.ok(configuration && data, 'The smoke-test Given steps must establish configuration and data');
+  assert.equal(configuration.database.database, expectedSmokeDatabase,
+    `Smoke-test state may be inspected only in ${expectedSmokeDatabase}`);
+  const state = await readSettlementState(configuration.database);
+  const userBets = state.bets.filter((bet) =>
+    String(bet.user_id) === String(data.userId) && bet.event_id === String(data.eventId));
+  assert.equal(userBets.length, 1,
+    `Exactly one bet for user ${data.userId} and session ${data.eventId} must be settled`);
+
+  const [bet] = userBets;
+  assert.equal(bet.driver_number, data.driverId, 'The smoke-test bet must select the expected driver');
+  assert.equal(BigInt(bet.stake_cents), 100n, 'The smoke-test bet must have a EUR 1 stake');
+  assert.equal(bet.status, 'won', 'The smoke-test bet must be settled as won');
+
+  const quote = await readMarketQuote(configuration.database, bet.quote_id);
+  assert.ok(quote, 'The smoke-test bet must reference a persisted quote');
+  assert.equal(quote.event_id, String(data.eventId), 'The persisted quote must match the smoke-test session');
+  assert.equal(quote.driver_number, data.driverId, 'The persisted quote must match the smoke-test driver');
+  assert.ok(Number.isInteger(quote.odds) && [2, 3, 4].includes(quote.odds),
+    'The persisted quote must have valid integer odds');
+  assert.equal(bet.odds, quote.odds, 'The settled bet must retain its persisted quote odds');
+
+  const outcome = state.outcomes.find((item) => item.event_id === String(data.eventId));
+  assert.ok(outcome, `Session ${data.eventId} must have a recorded outcome`);
+  assert.equal(outcome.winning_driver_number, data.driverId,
+    'The recorded outcome must identify the smoke-test driver as the winner');
+  const user = state.users.find((item) => String(item.id) === String(data.userId));
+  assert.ok(user, `Smoke-test user ${data.userId} must still exist`);
+  const expectedBalanceCents = data.balanceBeforeCents - 100n + 100n * BigInt(quote.odds);
+  assert.equal(BigInt(user.balance_cents), expectedBalanceCents,
+    'The final balance must include the winning payout, including the returned stake');
 });
 
 Given('at least one test fails', async function () {
