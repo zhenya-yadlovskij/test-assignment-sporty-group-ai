@@ -271,6 +271,46 @@ When('a developer runs the full test script', { timeout: 910_000 }, async functi
   this.failureTestScriptResult = result;
 });
 
+Then('the script reports failure with a nonzero exit status', async function () {
+  const fixture = this.intentionalFailureFixture;
+  assert.ok(fixture, 'The intentional-failure Given must create its unique test fixture');
+
+  const result = this.failureTestScriptResult;
+  assert.ok(result, 'The full test script When must capture its process result');
+  assert.equal(result.timedOut, false, 'The full test script must finish before its timeout');
+  assert.equal(result.signal, null, 'The full test script must exit normally without a signal');
+  assert.ok(Number.isInteger(result.exitCode), 'The full test script must report an integer exit status');
+  assert.notEqual(result.exitCode, 0, 'The intentional test failure must produce a nonzero exit status');
+  assert.ok(result.spawnError === null || result.spawnError.code === result.exitCode,
+    `The script must spawn successfully rather than fail to launch: ${result.spawnError?.message ?? ''}`);
+
+  const output = `${result.stdout}\n${result.stderr}`;
+  const fixtureSimpleName = fixture.className.split('.').at(-1);
+  assert.ok(output.includes(fixture.failureMarker) || output.includes(fixtureSimpleName),
+    'The script output must identify the unique intentional-failure fixture');
+
+  let xml;
+  try {
+    xml = await readFile(fixture.junitReportPath, 'utf8');
+  } catch (error) {
+    assert.fail(`The intentional test must produce its exact JUnit report ${fixture.junitReportPath}: ${error.message}`);
+  }
+  const document = load(xml, { xmlMode: true });
+  const matchingCases = document('testsuite testcase').filter(
+    (_, testCase) => document(testCase).attr('classname') === fixture.className,
+  );
+  assert.ok(matchingCases.length > 0,
+    `The exact JUnit report must describe a testcase for ${fixture.className}`);
+
+  const failedCase = matchingCases.filter((_, testCase) => {
+    const testcase = document(testCase);
+    return testcase.find('failure, error').length > 0 &&
+      testcase.html().includes(fixture.failureMarker);
+  });
+  assert.ok(failedCase.length > 0,
+    `The JUnit testcase for ${fixture.className} must record a failure containing ${fixture.failureMarker}`);
+});
+
 Then('all tests including integration tests are executed', async function () {
   const result = this.fullTestScriptResult;
   assert.ok(result, 'The full test script When must capture its process result');
