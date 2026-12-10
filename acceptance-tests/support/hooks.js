@@ -17,6 +17,9 @@ Before({ timeout: 300_000 }, async function ({ pickle }) {
       pickle.uri.endsWith('/monorepo-service-runtime/spec.feature')) ||
     (pickle.name === 'Capture the backend-to-mock error boundary' &&
       pickle.uri.endsWith('/openapi-service-contracts/spec.feature'));
+  const javaWorkflowScenario =
+    pickle.name === 'Build and run with the default Java version' &&
+    pickle.uri.endsWith('/java-service-structure/spec.feature');
   const isolatedQuoteScenario =
     ['Quote survives a later listing', 'List an unsettled session', 'List a settled session'].includes(pickle.name) &&
     pickle.uri.endsWith('/f1-session-discovery/spec.feature');
@@ -49,13 +52,13 @@ Before({ timeout: 300_000 }, async function ({ pickle }) {
     pickle.uri.endsWith('/session-outcome-settlement/spec.feature');
   this.isolatedDatabaseScenario = isolatedQuoteScenario || isolatedSeedScenario || isolatedErrorScenario || isolatedOutcomeScenario;
 
-  if ((independentMockScenario || configureBackendScenario || this.isolatedDatabaseScenario) && running) {
+  if ((independentMockScenario || configureBackendScenario || this.isolatedDatabaseScenario || javaWorkflowScenario) && running) {
     await suite.stop();
     running = false;
     delete process.env.ACCEPTANCE_BACKEND_URL;
     delete process.env.ACCEPTANCE_MOCK_F1_URL;
   }
-  if (!independentMockScenario && !running) {
+  if (!independentMockScenario && !javaWorkflowScenario && !running) {
     const { backendUrl, mockUrl } = await suite.start({
       startBackend: !configureBackendScenario,
       deterministicOdds: deterministicOddsScenario,
@@ -67,7 +70,7 @@ Before({ timeout: 300_000 }, async function ({ pickle }) {
     if (backendUrl) process.env.ACCEPTANCE_BACKEND_URL = backendUrl;
     process.env.ACCEPTANCE_MOCK_F1_URL = mockUrl;
   }
-  if (!independentMockScenario) {
+  if (!independentMockScenario && !javaWorkflowScenario) {
     if (!configureBackendScenario && !suite.backendUrl) {
       await suite.startBackend(suite.mockUrl);
     }
@@ -88,10 +91,14 @@ Before({ timeout: 300_000 }, async function ({ pickle }) {
       };
     }
   }
+  if (javaWorkflowScenario) {
+    this.javaWorkflowScenario = true;
+    this.runtimeSuite = suite;
+  }
 });
 
 After({ timeout: 60_000 }, async function () {
-  if (!this.mockProxy && !this.isolatedDatabaseScenario) return;
+  if (!this.mockProxy && !this.isolatedDatabaseScenario && !this.javaWorkflowScenario) return;
   try {
     await suite.stop();
     running = false;

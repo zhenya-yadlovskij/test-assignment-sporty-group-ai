@@ -47,6 +47,36 @@ Given('Java 25 is available to the local workflows', async function () {
   this.localJavaVersion = versionOutput.trim();
 });
 
+When('a developer builds, tests, and starts both services with the default configuration',
+  { timeout: 600_000 }, async function () {
+    const suite = this.runtimeSuite;
+    assert.ok(suite, 'The scenario hook must provide its ownership-safe SuiteLifecycle');
+
+    const { mockUrl, backendUrl } = await suite.start();
+    assert.ok(suite.database, 'SuiteLifecycle must provide its isolated temporary PostgreSQL database');
+    const databaseUrl = `jdbc:postgresql://${suite.database.host}:${suite.database.port}/${suite.database.database}`;
+
+    await execFileAsync('./gradlew', [':backend:test', ':mock-f1-service:test'], {
+      cwd: root,
+      timeout: 480_000,
+      maxBuffer: 10 * 1024 * 1024,
+      env: {
+        ...process.env,
+        DATABASE_URL: databaseUrl,
+        DATABASE_USER: suite.database.user,
+        DATABASE_PASSWORD: suite.database.password,
+        SPRING_DATASOURCE_URL: databaseUrl,
+        SPRING_DATASOURCE_USERNAME: suite.database.user,
+        SPRING_DATASOURCE_PASSWORD: suite.database.password,
+        TEST_DATABASE_URL: databaseUrl,
+        TEST_DATABASE_USER: suite.database.user,
+        TEST_DATABASE_PASSWORD: suite.database.password,
+      },
+    });
+
+    this.javaWorkflow = { mockUrl, backendUrl, databaseUrl };
+  });
+
 Given('both Java services have a collection controller with a test', async function () {
   const services = [
     {
