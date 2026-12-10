@@ -35,3 +35,31 @@ Given a client sends a previously invalid request to an existing endpoint
 When the service validates the request
 Then the response preserves the existing validation and error behavior
 ```
+
+#### Scenario: Capture the backend-to-mock error boundary
+```gherkin
+Given the backend is started through the mock service boundary
+When a client requests the event collection
+Then the backend retrieves sessions from the mock service
+When the mock service becomes unavailable and a client requests events
+Then the backend reports the captured upstream failure envelope
+```
+
+#### Scenario: Preserve backend collection validation
+```gherkin
+When a client requests the backend event collection with page zero
+Then the response matches the captured collection-validation envelope
+```
+
+#### Scenario: Preserve mock collection validation
+```gherkin
+When a client requests the mock session collection with page zero
+Then the response matches the captured collection-validation envelope
+```
+
+#### Scenario: Filter and paginate mock sessions
+```gherkin
+Given the mock service has 3 race sessions in Italy in 2023
+When a client requests mock sessions using the race, Italy, and 2023 equality filters with page 2 and page size 2
+Then the mock returns the remaining filtered session and captured pagination
+```

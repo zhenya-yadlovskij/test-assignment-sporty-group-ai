@@ -13,8 +13,10 @@ Before({ timeout: 300_000 }, async function ({ pickle }) {
     pickle.name === 'Start the mock independently' &&
     pickle.uri.endsWith('/monorepo-service-runtime/spec.feature');
   const configureBackendScenario =
-    pickle.name === 'Configure the backend data source' &&
-    pickle.uri.endsWith('/monorepo-service-runtime/spec.feature');
+    (pickle.name === 'Configure the backend data source' &&
+      pickle.uri.endsWith('/monorepo-service-runtime/spec.feature')) ||
+    (pickle.name === 'Capture the backend-to-mock error boundary' &&
+      pickle.uri.endsWith('/openapi-service-contracts/spec.feature'));
   const isolatedQuoteScenario =
     ['Quote survives a later listing', 'List an unsettled session', 'List a settled session'].includes(pickle.name) &&
     pickle.uri.endsWith('/f1-session-discovery/spec.feature');

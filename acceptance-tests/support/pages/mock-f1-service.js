@@ -18,6 +18,16 @@ export class MockF1Service {
     });
   }
 
+  async filteredSessions({ sessionType, year, country, page, pageSize } = {}) {
+    const url = new URL('/api/sessions', this.baseUrl);
+    if (sessionType !== undefined) url.searchParams.set('filters[sessionType][$eq]', sessionType);
+    if (year !== undefined) url.searchParams.set('filters[year][$eq]', String(year));
+    if (country !== undefined) url.searchParams.set('filters[country][$eq]', country);
+    if (page !== undefined) url.searchParams.set('pagination[page]', String(page));
+    if (pageSize !== undefined) url.searchParams.set('pagination[pageSize]', String(pageSize));
+    return fetch(url, { signal: AbortSignal.timeout(5000) });
+  }
+
   async session(sessionId) {
     return fetch(new URL(`/api/sessions/${encodeURIComponent(sessionId)}`, this.baseUrl), {
       signal: AbortSignal.timeout(5000),

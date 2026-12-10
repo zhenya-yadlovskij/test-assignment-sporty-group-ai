@@ -1,7 +1,7 @@
 ## 1. Compatibility baseline
 
-- [ ] 1.1 Capture both services' existing success and error responses, headers, validation, filters, pagination, and wire formats before refactoring; include the backend-to-mock boundary.
-- [ ] 1.2 Capture configuration defaults and overrides and run PostgreSQL transaction, concurrency, and rollback tests as a baseline.
+- [x] 1.1 Capture both services' existing success and error responses, headers, validation, filters, pagination, and wire formats before refactoring; include the backend-to-mock boundary.
+- [x] 1.2 Capture configuration defaults and overrides and run PostgreSQL transaction, concurrency, and rollback tests as a baseline.
 
 ## 2. Java service structure — acceptance-first cycles
 

@@ -334,8 +334,11 @@ When('two EUR {int} bets are placed concurrently by that user', { timeout: 30_00
 
 async function verifyAcceptedBet() {
   assert.ok(this.betResponse && this.betRequest && this.backendDatabase, 'Bet response and request must be available');
-  assert.ok(this.betResponse.ok, `Bet request must succeed (HTTP ${this.betResponse.status})`);
+  assert.equal(this.betResponse.status, 200, 'Accepted bet must retain HTTP 200');
+  assert.equal(this.betResponse.headers.get('content-type'), 'application/json');
   const body = await this.betResponse.json();
+  assert.deepEqual(Object.keys(body).sort(), ['data', 'meta'], 'Accepted bet must use the data/meta wire envelope');
+  assert.deepEqual(body.meta, {}, 'Accepted bet response must retain an empty metadata object');
   const bet = body.data;
   assert.ok(bet && typeof bet === 'object' && !Array.isArray(bet), 'Accepted bet response must contain data');
   assert.ok(typeof bet.id === 'string' && bet.id.trim(), 'Accepted bet must have an identifier');
@@ -373,12 +376,18 @@ Then('the bet is accepted with odds of {int}', { timeout: 10_000 }, async functi
 
 async function verifyRejectedBet(response, description = 'Bet request') {
   assert.ok(response, `${description} response must be available`);
-  assert.ok(response.status >= 400 && response.status < 500,
-    `${description} must be rejected with a client error (HTTP ${response.status})`);
+  assert.equal(response.status, 400, `${description} must retain the observed validation status`);
+  assert.equal(response.headers.get('content-type'), 'application/json', `${description} must use JSON`);
   const body = await response.clone().json();
+  assert.deepEqual(Object.keys(body).sort(), ['data', 'error'], `${description} must use the error wire envelope`);
   assert.equal(body.data, null, 'Rejected bet response must have null data');
   assert.ok(body.error && typeof body.error === 'object', 'Rejected bet response must contain an error');
   assert.equal(body.error.status, response.status, 'Error status must match the HTTP response');
+  assert.equal(body.error.name, 'ValidationError', 'Rejected bet must retain the validation error type');
+  assert.ok(typeof body.error.name === 'string' && body.error.name.trim(), 'Error name must be nonempty');
+  assert.ok(typeof body.error.message === 'string' && body.error.message.trim(), 'Error message must be nonempty');
+  assert.deepEqual(body.error.details, {}, 'Bet validation errors must retain empty details');
+  return body;
 }
 
 Then('the bet is rejected', { timeout: 10_000 }, async function () {
@@ -393,7 +402,11 @@ Then('each bet is rejected', { timeout: 10_000 }, async function () {
   assert.deepEqual(this.invalidStakeAttempts.map((attempt) => attempt.stakeText), ['0', '-1', '1.001', '100.01']);
   assert.ok(Array.isArray(this.betIdsBefore) && this.balanceBeforeCents != null, 'Pre-request state must be available');
   for (const attempt of this.invalidStakeAttempts) {
-    await verifyRejectedBet(attempt.response, `Stake EUR ${attempt.stakeText}`);
+    const body = await verifyRejectedBet(attempt.response, `Stake EUR ${attempt.stakeText}`);
+    if (attempt.stakeText === '0') {
+      assert.equal(body.error.message, 'Stake must be positive with at most two decimal places',
+        'Zero-stake validation must retain the captured message');
+    }
     assert.deepEqual(attempt.betIdsAfter, this.betIdsBefore, `Stake EUR ${attempt.stakeText} must not change persisted bets`);
     assert.equal(attempt.balanceAfterCents, this.balanceBeforeCents, `Stake EUR ${attempt.stakeText} must not change the balance`);
   }

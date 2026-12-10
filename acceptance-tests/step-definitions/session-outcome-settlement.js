@@ -173,6 +173,7 @@ Given('session {int} was settled with winner {int} and Alice received her payout
 
 Given('session {int} was settled with winner {int}', { timeout: 30_000 }, async function (sessionId, winnerDriverId) {
   await establishSettledSession.call(this, sessionId, winnerDriverId, { includeLoser: true });
+  this.expectedOutcomeStatus = 409;
 });
 
 Given('session {int} has not ended and driver {int} did not participate', { timeout: 30_000 }, async function (sessionId, driverNumber) {
@@ -193,6 +194,7 @@ Given('session {int} has not ended and driver {int} did not participate', { time
   assert.equal(await isSessionSettled(this.backendDatabase, String(session.id)), false, 'Session must initially be unsettled');
   this.outcomeSession = session;
   this.outcomeWinnerDriverId = driverNumber;
+  this.expectedOutcomeStatus = 400;
 });
 
 Given('session {int} does not exist', { timeout: 30_000 }, async function (sessionId) {
@@ -205,16 +207,22 @@ Given('session {int} does not exist', { timeout: 30_000 }, async function (sessi
     `Mock session collection must not contain session ${sessionId}`);
   const knownResponse = await mock.session(sessions[0].id);
   assert.equal(knownResponse.status, 200, 'Mock session lookup must work for a known session');
+  assert.equal(knownResponse.headers.get('content-type'), 'application/json');
   const known = await knownResponse.json();
   assert.equal(String(known.data?.id), String(sessions[0].id), 'Known session lookup must return the expected session');
   const missingResponse = await mock.session(sessionId);
   assert.equal(missingResponse.status, 404, `Mock lookup must reject unknown session ${sessionId}`);
+  assert.equal(missingResponse.headers.get('content-type'), 'application/json');
   const missing = await missingResponse.json();
   assert.equal(missing.data, null, 'Unknown session response must have null data');
-  assert.equal(missing.error?.status, 404, 'Unknown session response must report a 404 error');
+  assert.deepEqual(missing, {
+    data: null,
+    error: { status: 404, name: 'NotFoundError', message: 'Unknown session', details: {} },
+  });
   assert.equal(await isSessionSettled(this.backendDatabase, String(sessionId)), false,
     'Unknown session must have no persisted outcome');
   this.unknownSessionId = String(sessionId);
+  this.expectedOutcomeStatus = 404;
 });
 
 async function submitOutcome(sessionId, winnerDriverId, expectedBeforeState) {
@@ -264,8 +272,11 @@ Then('the outcome is recorded with winner {int}', { timeout: 10_000 }, async fun
   assert.equal(this.outcomeRequest.winnerDriverId, winnerDriverId, 'Requested winner must match the expected winner');
   assert.ok(!this.outcomeBeforeState.outcomes.some((outcome) => outcome.event_id === this.outcomeRequest.sessionId),
     'Session must have no outcome before submission');
-  assert.ok(this.outcomeResponse.ok, `Outcome submission must succeed (HTTP ${this.outcomeResponse.status})`);
+  assert.equal(this.outcomeResponse.status, 200, 'Successful outcome must retain HTTP 200');
+  assert.equal(this.outcomeResponse.headers.get('content-type'), 'application/json');
   const body = await this.outcomeResponse.json();
+  assert.deepEqual(Object.keys(body).sort(), ['data', 'meta'], 'Outcome success must use the data/meta envelope');
+  assert.deepEqual(body.meta, {}, 'Outcome success must retain an empty metadata object');
   assert.ok(body.data && typeof body.data === 'object' && !Array.isArray(body.data), 'Outcome response must contain data');
   assert.equal(body.data.eventId, this.outcomeRequest.sessionId, 'Response must identify the requested session');
   assert.equal(body.data.winnerDriverId, winnerDriverId, 'Response must identify the winning driver');
@@ -400,12 +411,25 @@ Then('Alice receives exactly one payout', { timeout: 10_000 }, async function ()
 Then('the outcome is rejected', { timeout: 10_000 }, async function () {
   assert.ok(this.outcomeResponse && this.outcomeBeforeState && this.backendDatabase,
     'Outcome response and pre-state must be available');
-  assert.ok(this.outcomeResponse.status >= 400 && this.outcomeResponse.status < 500,
-    `Outcome must be rejected with a client error (HTTP ${this.outcomeResponse.status})`);
+  assert.equal(this.outcomeResponse.status, this.expectedOutcomeStatus,
+    'Outcome rejection must retain its observed status');
+  assert.equal(this.outcomeResponse.headers.get('content-type'), 'application/json');
   const body = await this.outcomeResponse.clone().json();
+  assert.deepEqual(Object.keys(body).sort(), ['data', 'error']);
   assert.equal(body.data, null, 'Rejected outcome response must have null data');
   assert.ok(body.error && typeof body.error === 'object', 'Rejected outcome response must contain an error');
   assert.equal(body.error.status, this.outcomeResponse.status, 'Error status must match the HTTP response');
+  const expectedError = this.expectedOutcomeStatus === 409
+    ? {
+        status: 409,
+        name: 'ConflictError',
+        message: 'Event already settled with a different winner',
+        details: {},
+      }
+    : this.expectedOutcomeStatus === 404
+      ? { status: 404, name: 'NotFoundError', message: 'Unknown session', details: {} }
+      : { status: 400, name: 'ValidationError', message: 'Event has not finished', details: {} };
+  assert.deepEqual(body.error, expectedError);
   assert.deepEqual(await readSettlementState(this.backendDatabase), this.outcomeBeforeState,
     'Rejected outcome must not change users, bets, or outcomes');
 });
@@ -414,6 +438,17 @@ Then('the recorded winner remains {int}', { timeout: 10_000 }, async function (w
   assert.ok(this.outcomeResponse && this.outcomeRequest && this.outcomeBeforeState && this.settledState && this.backendDatabase,
     'Conflict response and prior settled state must be available');
   assert.equal(this.outcomeResponse.status, 409, 'Conflicting outcome must return HTTP 409');
+  assert.equal(this.outcomeResponse.headers.get('content-type'), 'application/json');
+  const conflictBody = await this.outcomeResponse.clone().json();
+  assert.deepEqual(conflictBody, {
+    data: null,
+    error: {
+      status: 409,
+      name: 'ConflictError',
+      message: 'Event already settled with a different winner',
+      details: {},
+    },
+  });
   assert.notEqual(this.outcomeRequest.winnerDriverId, winnerDriverId, 'Requested winner must conflict with the original winner');
   assert.deepEqual(this.outcomeBeforeState, this.settledState, 'Pre-request state must match the original settlement');
   const before = this.settledState.outcomes.filter((outcome) => outcome.event_id === this.outcomeRequest.sessionId);

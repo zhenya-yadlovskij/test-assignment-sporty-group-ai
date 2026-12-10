@@ -58,6 +58,27 @@ When('a client requests its session collection with page {int} and page size {in
     this.eventCollectionResponse = await new MockF1Service(endpoint).sessionCollection(page, pageSize);
   });
 
+When('a client requests mock sessions using the race, Italy, and 2023 equality filters with page 2 and page size 2',
+  { timeout: 15_000 }, async function () {
+    const endpoint = process.env.ACCEPTANCE_MOCK_F1_URL;
+    assert.ok(endpoint && this.matchingMockSessions, 'Mock endpoint and verified filter fixtures are required');
+    this.eventCollectionResponse = await new MockF1Service(endpoint).filteredSessions({
+      sessionType: 'race', country: 'Italy', year: 2023, page: 2, pageSize: 2,
+    });
+  });
+
+When('a client requests the backend event collection with page zero', { timeout: 15_000 }, async function () {
+  const endpoint = process.env.ACCEPTANCE_BACKEND_URL;
+  assert.ok(endpoint, 'Betting backend endpoint is not configured');
+  this.eventCollectionResponse = await new BettingBackend(endpoint).sessionCollection(0);
+});
+
+When('a client requests the mock session collection with page zero', { timeout: 15_000 }, async function () {
+  const endpoint = process.env.ACCEPTANCE_MOCK_F1_URL;
+  assert.ok(endpoint, 'Mock F1 endpoint is not configured');
+  this.eventCollectionResponse = await new MockF1Service(endpoint).sessionCollection(0);
+});
+
 When('a client requests events using the race, Italy, and 2023 equality filters with page 2 and page size 2',
   { timeout: 15_000 }, async function () {
     const endpoint = process.env.ACCEPTANCE_BACKEND_URL;
@@ -85,6 +106,7 @@ When('a client submits a bet for user ID {int}', { timeout: 30_000 }, async func
 Then('data contains {int} sessions', { timeout: 10_000 }, async function (count) {
   assert.ok(this.eventCollectionResponse && this.mockPaginationSessions, 'Mock response and fixture must be available');
   assert.equal(this.eventCollectionResponse.status, 200, 'Mock session collection request must succeed');
+  assert.equal(this.eventCollectionResponse.headers.get('content-type'), 'application/json');
   const body = await this.eventCollectionResponse.clone().json();
   assert.ok(Array.isArray(body.data), 'Mock session collection data must be an array');
   assert.equal(body.data.length, count, `Mock page must contain exactly ${count} sessions`);
@@ -123,9 +145,42 @@ Then('data contains the remaining matching session', { timeout: 15_000 }, async 
   assert.equal(actual.year, 2023, 'Remaining event must be in 2023');
 });
 
+Then('the mock returns the remaining filtered session and captured pagination', { timeout: 10_000 }, async function () {
+  assert.ok(this.eventCollectionResponse && this.matchingMockSessions, 'Mock filter response and fixtures are required');
+  const response = this.eventCollectionResponse;
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('content-type'), 'application/json');
+  const body = await response.json();
+  assert.deepEqual(Object.keys(body).sort(), ['data', 'meta']);
+  assert.equal(body.data.length, 1, 'Second filtered page must contain the remaining event');
+  assert.deepEqual(body.meta?.pagination, { page: 2, pageSize: 2, pageCount: 2, total: 3 });
+  assert.deepEqual(body.data[0], this.matchingMockSessions.find((session) =>
+    session.id === body.data[0].id), 'Mock response must preserve the matching session wire fields');
+  assert.equal(body.data[0].sessionType, 'race');
+  assert.equal(body.data[0].country, 'Italy');
+  assert.equal(body.data[0].year, 2023);
+});
+
+Then('the response matches the captured collection-validation envelope', { timeout: 10_000 }, async function () {
+  assert.ok(this.eventCollectionResponse, 'Collection validation response must be available');
+  assert.equal(this.eventCollectionResponse.status, 400);
+  assert.equal(this.eventCollectionResponse.headers.get('content-type'), 'application/json');
+  assert.deepEqual(await this.eventCollectionResponse.json(), {
+    data: null,
+    error: {
+      status: 400,
+      name: 'ValidationError',
+      message: 'Invalid collection parameter',
+      details: {},
+    },
+  });
+});
+
 Then('meta reports page {int}, page size {int}, page count {int}, and total {int}',
   { timeout: 10_000 }, async function (page, pageSize, pageCount, total) {
     assert.ok(this.eventCollectionResponse, 'Event collection response must be available');
+    assert.equal(this.eventCollectionResponse.status, 200);
+    assert.equal(this.eventCollectionResponse.headers.get('content-type'), 'application/json');
     const body = await this.eventCollectionResponse.clone().json();
     const pagination = body.meta?.pagination;
     assert.ok(pagination && typeof pagination === 'object' && !Array.isArray(pagination),
@@ -140,6 +195,7 @@ Then('the response contains an array in data and pagination information in meta'
   const response = this.eventCollectionResponse;
   assert.ok(response, 'Event collection response must be available');
   assert.equal(response.status, 200, 'Event collection request must succeed');
+  assert.equal(response.headers.get('content-type'), 'application/json');
   const body = await response.json();
   assert.ok(Array.isArray(body.data), 'Event collection data must be an array');
   const pagination = body.meta?.pagination;
@@ -164,6 +220,7 @@ Then('the request is rejected with data set to null', { timeout: 10_000 }, async
 
 Then('the error contains status, name, message, and details', { timeout: 10_000 }, async function () {
   assert.ok(this.betResponse, 'Bet response must be available');
+  assert.equal(this.betResponse.headers.get('content-type'), 'application/json');
   const body = await this.betResponse.clone().json();
   const error = body.error;
   assert.ok(error && typeof error === 'object' && !Array.isArray(error), 'Error must be an object');
