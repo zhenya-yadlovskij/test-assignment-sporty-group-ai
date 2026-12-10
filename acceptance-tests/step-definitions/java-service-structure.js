@@ -1,10 +1,13 @@
 import { Given, Then, When } from '@cucumber/cucumber';
+import { execFile } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const execFileAsync = promisify(execFile);
 
 async function javaFiles(directory) {
   const entries = await readdir(directory, { withFileTypes: true });
@@ -26,6 +29,23 @@ async function locateClass(sourceRoot, className) {
   assert.ok(packageName, `${className} must declare a Java package`);
   return { name: className, packageName, path: filePath };
 }
+
+Given('Java 25 is available to the local workflows', async function () {
+  let result;
+  try {
+    result = await execFileAsync('java', ['-version'], { encoding: 'utf8', timeout: 10_000 });
+  } catch (error) {
+    const detail = error.stderr?.trim() || error.message;
+    assert.fail(`Java 25 must be callable from the local workflow PATH using "java -version": ${detail}`);
+  }
+
+  const versionOutput = `${result.stdout}\n${result.stderr}`;
+  const version = versionOutput.match(/(?:openjdk|java)\s+(?:version\s+)?["']?(\d+)(?:[.\-+_]|["'\s])/i);
+  assert.ok(version, `Could not determine Java version from "java -version": ${versionOutput.trim()}`);
+  assert.equal(Number(version[1]), 25,
+    `Local workflows require Java 25; "java -version" reported major version ${version[1]}`);
+  this.localJavaVersion = versionOutput.trim();
+});
 
 Given('both Java services have a collection controller with a test', async function () {
   const services = [
