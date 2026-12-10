@@ -54,6 +54,47 @@ Given('Java 25 is available to the local workflows', async function () {
   this.localJavaVersion = versionOutput.trim();
 });
 
+Given('a handwritten Java class uses Lombok annotations', async function () {
+  const targets = [
+    {
+      service: 'backend',
+      serviceRoot: path.join(root, 'backend'),
+      className: 'FrameworkErrorHandler',
+      expectedPackageName: 'com.example.betting.controllers',
+    },
+    {
+      service: 'mock F1 service',
+      serviceRoot: path.join(root, 'mock-f1-service'),
+      className: 'FrameworkErrorHandler',
+      expectedPackageName: 'com.example.mockf1.controllers',
+    },
+  ];
+  this.lombokFixtures = await Promise.all(targets.map(async (target) => {
+    const located = await locateClass(
+      path.join(target.serviceRoot, 'src/main/java'),
+      target.className,
+    );
+    assert.equal(located.packageName, target.expectedPackageName,
+      `${target.service} error handler must be in ${target.expectedPackageName}`);
+    return {
+      service: target.service,
+      className: target.className,
+      packageName: located.packageName,
+      sourcePath: located.path,
+    };
+  }));
+
+  for (const fixture of this.lombokFixtures) {
+    const source = await readFile(fixture.sourcePath, 'utf8');
+    assert.match(source, new RegExp(`class ${fixture.className}\\b`),
+      `${fixture.service} error handler must be handwritten production code`);
+    assert.match(source, /@RestControllerAdvice\b/,
+      `${fixture.service} error handler must retain its REST advice role`);
+    assert.match(source, /@Slf4j\b/,
+      `${fixture.service} error handler must use Lombok @Slf4j`);
+  }
+});
+
 When('a developer builds, tests, and starts both services with the default configuration',
   { timeout: 600_000 }, async function () {
     const suite = this.runtimeSuite;

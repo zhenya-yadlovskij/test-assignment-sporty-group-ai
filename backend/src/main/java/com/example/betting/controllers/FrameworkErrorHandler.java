@@ -2,8 +2,7 @@ package com.example.betting.controllers;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -15,9 +14,8 @@ import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 @RestControllerAdvice
+@Slf4j
 public class FrameworkErrorHandler extends ResponseEntityExceptionHandler {
-    private static final Logger LOG = LoggerFactory.getLogger(FrameworkErrorHandler.class);
-
     @Override
     protected ResponseEntity<Object> handleExceptionInternal(
             Exception exception, Object ignored, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
@@ -29,7 +27,7 @@ public class FrameworkErrorHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     ResponseEntity<Object> unexpected(Exception exception) {
-        LOG.error("Unhandled request failure", exception);
+        log.error("Unhandled request failure", exception);
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).contentType(MediaType.APPLICATION_JSON)
                 .body(envelope(HttpStatus.INTERNAL_SERVER_ERROR));
     }
