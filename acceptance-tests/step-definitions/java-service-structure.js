@@ -95,6 +95,30 @@ Given('a handwritten Java class uses Lombok annotations', async function () {
   }
 });
 
+When('the service is built with its default configuration', { timeout: 600_000 }, async function () {
+  const database = this.runtimeSuite?.database;
+  assert.ok(database, 'Acceptance lifecycle must provide its owned temporary PostgreSQL database');
+  const testDatabaseUrl = `jdbc:postgresql://${database.host}:${database.port}/${database.database}`;
+  const tasks = [':backend:build', ':mock-f1-service:build'];
+  const result = await execFileAsync('./gradlew', [...tasks, '--console=plain'], {
+    cwd: root,
+    timeout: 540_000,
+    maxBuffer: 10 * 1024 * 1024,
+    env: {
+      ...process.env,
+      TEST_DATABASE_URL: testDatabaseUrl,
+      TEST_DATABASE_USER: database.user,
+      TEST_DATABASE_PASSWORD: database.password,
+    },
+  });
+  this.lombokBuildResult = {
+    command: `./gradlew ${tasks.join(' ')}`,
+    succeeded: true,
+    stdout: result.stdout.trim(),
+    stderr: result.stderr.trim(),
+  };
+});
+
 When('a developer builds, tests, and starts both services with the default configuration',
   { timeout: 600_000 }, async function () {
     const suite = this.runtimeSuite;
