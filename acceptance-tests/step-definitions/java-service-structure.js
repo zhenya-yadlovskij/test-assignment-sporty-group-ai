@@ -129,6 +129,74 @@ Given('Java 25 is available to the local workflows', async function () {
   this.localJavaVersion = versionOutput.trim();
 });
 
+Given('the local workflow prerequisites are available', async function () {
+  let javaResult;
+  try {
+    javaResult = await execFileAsync('java', ['-version'], {
+      cwd: root,
+      encoding: 'utf8',
+      timeout: 10_000,
+    });
+  } catch (error) {
+    assert.fail(`Java 25 must be available on PATH: ${error.stderr?.trim() || error.message}`);
+  }
+  const javaOutput = `${javaResult.stdout}\n${javaResult.stderr}`.trim();
+  const javaVersion = javaOutput.match(/(?:openjdk|java)\s+(?:version\s+)?["']?(\d+)(?:[.\-+_]|["'\s])/i);
+  assert.ok(javaVersion, `Could not determine Java version from "java -version": ${javaOutput}`);
+  assert.equal(Number(javaVersion[1]), 25,
+    `Local workflows require Java 25; "java -version" reported major version ${javaVersion[1]}`);
+
+  let dockerCli;
+  try {
+    dockerCli = await execFileAsync('docker', ['--version'], {
+      cwd: root,
+      encoding: 'utf8',
+      timeout: 10_000,
+    });
+  } catch (error) {
+    assert.fail(`Docker CLI must be available on PATH: ${error.stderr?.trim() || error.message}`);
+  }
+  const dockerCliVersion = `${dockerCli.stdout}\n${dockerCli.stderr}`.trim();
+  assert.match(dockerCliVersion, /^Docker version\s+\S+/i,
+    `Could not determine Docker CLI version from "docker --version": ${dockerCliVersion}`);
+
+  let dockerDaemon;
+  try {
+    dockerDaemon = await execFileAsync('docker', ['info', '--format', '{{.ServerVersion}}'], {
+      cwd: root,
+      encoding: 'utf8',
+      timeout: 15_000,
+    });
+  } catch (error) {
+    assert.fail(`Docker daemon must be running and accessible: ${error.stderr?.trim() || error.message}`);
+  }
+  const dockerDaemonVersion = dockerDaemon.stdout.trim();
+  assert.ok(dockerDaemonVersion, 'Docker daemon must report its server version');
+
+  let gradle;
+  try {
+    gradle = await execFileAsync('./gradlew', ['--version'], {
+      cwd: root,
+      encoding: 'utf8',
+      timeout: 120_000,
+      maxBuffer: 2 * 1024 * 1024,
+    });
+  } catch (error) {
+    assert.fail(`The repository Gradle wrapper must be executable: ${error.stderr?.trim() || error.message}`);
+  }
+  const gradleOutput = `${gradle.stdout}\n${gradle.stderr}`.trim();
+  assert.match(gradleOutput, /Gradle\s+\d/i,
+    `Could not determine Gradle wrapper version from "./gradlew --version": ${gradleOutput}`);
+
+  this.localWorkflowPrerequisites = {
+    javaVersion: javaOutput,
+    dockerCliVersion,
+    dockerDaemonVersion,
+    gradleVersion: gradleOutput,
+    dockerComposeRequired: false,
+  };
+});
+
 Given('the OpenAPI contract for either service', async function () {
   const contract = {
     serviceName: 'backend',
