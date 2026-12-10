@@ -2,12 +2,31 @@ import { Given, Then, When } from '@cucumber/cucumber';
 import { execFile } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
+import { createServer } from 'node:net';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const execFileAsync = promisify(execFile);
+
+async function reserveEphemeralLocalPort(excludedPorts = new Set()) {
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    const server = createServer();
+    const port = await new Promise((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(0, '127.0.0.1', () => resolve(server.address().port));
+    });
+    await new Promise((resolve, reject) => {
+      server.close((error) => error ? reject(error) : resolve());
+    });
+    if (!excludedPorts.has(port)) {
+      excludedPorts.add(port);
+      return port;
+    }
+  }
+  throw new Error('Could not reserve a distinct ephemeral local port');
+}
 
 async function javaFiles(directory) {
   const entries = await readdir(directory, { withFileTypes: true });
@@ -200,9 +219,22 @@ Given('the local workflow prerequisites are available', async function () {
 When('a developer runs the build and start script', { timeout: 610_000 }, async function () {
   const scriptPath = path.join(root, 'scripts/start-local.sh');
   const timeoutMs = 600_000;
+  const reservedPorts = new Set();
+  const postgresPort = await reserveEphemeralLocalPort(reservedPorts);
+  const backendPort = await reserveEphemeralLocalPort(reservedPorts);
+  const mockPort = await reserveEphemeralLocalPort(reservedPorts);
+  const postgresContainerName = `f1-startup-acceptance-${process.pid}`;
+  const postgresDatabase = 'f1_betting_test';
+  const databaseUrl = `jdbc:postgresql://127.0.0.1:${postgresPort}/${postgresDatabase}`;
   const result = {
     scriptPath,
     timeoutMs,
+    postgresContainerName,
+    postgresDatabase,
+    postgresPort,
+    backendPort,
+    mockPort,
+    databaseUrl,
     exitCode: null,
     stdout: '',
     stderr: '',
@@ -216,6 +248,17 @@ When('a developer runs the build and start script', { timeout: 610_000 }, async 
       encoding: 'utf8',
       timeout: timeoutMs,
       maxBuffer: 10 * 1024 * 1024,
+      env: {
+        ...process.env,
+        LOCAL_POSTGRES_CONTAINER: postgresContainerName,
+        LOCAL_POSTGRES_DB: postgresDatabase,
+        LOCAL_POSTGRES_PORT: String(postgresPort),
+        BACKEND_PORT: String(backendPort),
+        MOCK_F1_PORT: String(mockPort),
+        DATABASE_URL: databaseUrl,
+        DATABASE_USER: 'f1',
+        DATABASE_PASSWORD: 'f1',
+      },
     });
     result.exitCode = 0;
     result.stdout = execution.stdout;
@@ -231,6 +274,95 @@ When('a developer runs the build and start script', { timeout: 610_000 }, async 
     }
   }
   this.localStartupScriptResult = result;
+});
+
+Then('PostgreSQL and both services are running', async function () {
+  const scriptResult = this.localStartupScriptResult;
+  assert.ok(scriptResult, 'When must capture the local startup script result');
+  assert.equal(scriptResult.spawnError, null,
+    `Local startup script must spawn successfully: ${scriptResult.spawnError?.message ?? ''}`);
+  assert.equal(scriptResult.timedOut, false, 'Local startup script must finish before its timeout');
+  assert.equal(scriptResult.exitCode, 0,
+    `Local startup script must exit successfully; stderr: ${scriptResult.stderr}`);
+
+  const { postgresContainerName, postgresDatabase, postgresPort, databaseUrl, backendPort, mockPort } = scriptResult;
+  assert.match(postgresContainerName, /^f1-startup-acceptance-\d+$/,
+    'Startup test must use its dedicated acceptance-only PostgreSQL container');
+  assert.equal(postgresDatabase, 'f1_betting_test',
+    'Startup test must use the dedicated f1_betting_test database');
+  assert.notEqual(postgresDatabase, 'f1_betting',
+    'Startup test must never target the user application database');
+  assert.equal(databaseUrl, `jdbc:postgresql://127.0.0.1:${postgresPort}/${postgresDatabase}`,
+    'Startup script must receive a JDBC URL for its dedicated test database');
+  assert.ok(new Set([postgresPort, backendPort, mockPort]).size === 3,
+    'PostgreSQL and service ports must be distinct ephemeral local ports');
+
+  let postgresInspect;
+  try {
+    postgresInspect = await execFileAsync('docker', [
+      'inspect', '--format', '{{.State.Running}}|{{index .Config.Labels "com.sporty-group.local-workflow"}}',
+      postgresContainerName,
+    ], { cwd: root, encoding: 'utf8', timeout: 10_000 });
+  } catch (error) {
+    assert.fail(`Expected the workflow-owned PostgreSQL container "${postgresContainerName}": ${error.stderr?.trim() || error.message}`);
+  }
+  assert.equal(postgresInspect.stdout.trim(), 'true|start-local',
+    `Workflow-owned PostgreSQL container "${postgresContainerName}" must be running and carry its ownership label`);
+
+  let postgresPublishedPort;
+  try {
+    postgresPublishedPort = await execFileAsync('docker', [
+      'port', postgresContainerName, '5432/tcp',
+    ], { cwd: root, encoding: 'utf8', timeout: 10_000 });
+  } catch (error) {
+    assert.fail(`Workflow-owned PostgreSQL must publish its container port: ${error.stderr?.trim() || error.message}`);
+  }
+  const publishedPortLines = postgresPublishedPort.stdout.trim().split(/\r?\n/);
+  assert.deepEqual(publishedPortLines, [`127.0.0.1:${postgresPort}`],
+    `Workflow-owned PostgreSQL must publish only on the reserved loopback port ${postgresPort}`);
+
+  let postgresReady;
+  try {
+    postgresReady = await execFileAsync('docker', [
+      'exec', postgresContainerName, 'pg_isready', '-U', 'f1', '-d', postgresDatabase,
+    ], { cwd: root, encoding: 'utf8', timeout: 10_000 });
+  } catch (error) {
+    assert.fail(`Workflow-owned PostgreSQL must accept connections for ${postgresDatabase}: ${error.stderr?.trim() || error.message}`);
+  }
+  assert.match(postgresReady.stdout, /accepting connections/i,
+    'Workflow-owned PostgreSQL must report accepting connections');
+
+  const localService = async ({ name, port, endpoint }) => {
+    const url = `http://127.0.0.1:${port}${endpoint}`;
+    let response;
+    try {
+      response = await fetch(url, {
+        headers: { Accept: 'application/json' },
+        signal: AbortSignal.timeout(5_000),
+      });
+    } catch (error) {
+      assert.fail(`${name} must respond at ${url}: ${error.message}`);
+    }
+    assert.equal(response.status, 200, `${name} collection endpoint must respond successfully at ${url}`);
+    return { port, url, status: response.status };
+  };
+  const backend = await localService({
+    name: 'Backend', port: backendPort, endpoint: '/api/events',
+  });
+  const mock = await localService({
+    name: 'Mock F1 service', port: mockPort, endpoint: '/api/sessions',
+  });
+  this.localStartupReadiness = {
+    postgres: {
+      containerName: postgresContainerName,
+      port: postgresPort,
+      database: postgresDatabase,
+      user: 'f1',
+      ready: true,
+    },
+    backend,
+    mock,
+  };
 });
 
 Given('the OpenAPI contract for either service', async function () {
