@@ -1273,6 +1273,7 @@ Given('both Java services have a collection controller with a test', async funct
       productionClass: {
         name: 'EventController',
         expectedPackageName: 'com.example.betting.controllers',
+        apiInterface: 'EventsApi',
         endpoint: '/api/events',
       },
       testClass: {
@@ -1286,6 +1287,7 @@ Given('both Java services have a collection controller with a test', async funct
       productionClass: {
         name: 'SessionController',
         expectedPackageName: 'com.example.mockf1.controllers',
+        apiInterface: 'SessionsApi',
         endpoint: '/api/sessions',
       },
       testClass: {
@@ -1296,23 +1298,29 @@ Given('both Java services have a collection controller with a test', async funct
   ];
 
   for (const service of services) {
-    const [productionClass, testClass] = await Promise.all([
+    const [productionClass, apiInterface, testClass] = await Promise.all([
       locateClass(path.join(service.serviceRoot, 'src/main/java'), service.productionClass.name),
+      locateClass(path.join(service.serviceRoot, 'build/generated/src/main/java'),
+        service.productionClass.apiInterface),
       locateClass(path.join(service.serviceRoot, 'src/test/java'), service.testClass.name),
     ]);
-    const [productionSource, testSource] = await Promise.all([
+    const [productionSource, apiInterfaceSource, testSource] = await Promise.all([
       readFile(productionClass.path, 'utf8'),
+      readFile(apiInterface.path, 'utf8'),
       readFile(testClass.path, 'utf8'),
     ]);
     assert.match(productionSource, new RegExp(`class ${service.productionClass.name}\\b`),
       `${service.name} collection controller must exist`);
-    assert.ok(productionSource.includes(service.productionClass.endpoint),
-      `${service.name} controller must expose ${service.productionClass.endpoint}`);
+    assert.match(apiInterfaceSource, new RegExp(`interface ${service.productionClass.apiInterface}\\b`),
+      `${service.name} generated API interface must exist`);
+    assert.ok(apiInterfaceSource.includes(service.productionClass.endpoint),
+      `${service.name} generated API interface must expose ${service.productionClass.endpoint}`);
     assert.match(testSource, new RegExp(`class ${service.testClass.name}\\b`),
       `${service.name} collection controller test must exist`);
     assert.ok(testSource.includes(`get("${service.productionClass.endpoint}")`),
       `${service.name} test must exercise ${service.productionClass.endpoint}`);
     service.preparedProductionClass = productionClass;
+    service.preparedApiInterface = apiInterface;
     service.preparedTestClass = testClass;
   }
 

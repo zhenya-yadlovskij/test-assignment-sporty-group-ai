@@ -62,5 +62,5 @@ For each pending step, use the existing acceptance runner: establish the failing
 
 - [x] 5.1 Document Java 25 prerequisites, service startup and shutdown, the retained test database, smoke-data prerequisites, and persistent smoke mutations.
 - [x] 5.2 Verify package structure, both contracts, Swagger, configuration overrides, startup and integration workflows, repeat runs, and safe failure behavior.
-- [ ] 5.3 Run the full effective acceptance suite with zero pending or undefined steps and generate its HTML report.
+- [x] 5.3 Run the full effective acceptance suite with zero pending or undefined steps and generate its HTML report.
 - [ ] 5.4 Run `openspec validate core-and-structure-refactoring --type change --strict` and resolve validation failures before archive.

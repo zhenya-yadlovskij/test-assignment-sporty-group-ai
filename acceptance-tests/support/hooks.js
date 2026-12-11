@@ -50,7 +50,11 @@ Before({ timeout: 300_000 }, async function ({ pickle }) {
       'Resolve winning and losing bets', 'Repeat an outcome', 'Conflicting outcome',
       'Concurrent outcome submissions'].includes(pickle.name) &&
     pickle.uri.endsWith('/session-outcome-settlement/spec.feature');
-  this.isolatedDatabaseScenario = isolatedQuoteScenario || isolatedSeedScenario || isolatedErrorScenario || isolatedOutcomeScenario;
+  const isolatedSmokeScenario =
+    ['Run smoke scenarios', 'Report unavailable services'].includes(pickle.name) &&
+    pickle.uri.endsWith('/local-service-workflows/spec.feature');
+  this.isolatedDatabaseScenario =
+    isolatedQuoteScenario || isolatedSeedScenario || isolatedErrorScenario || isolatedOutcomeScenario || isolatedSmokeScenario;
 
   if ((independentMockScenario || configureBackendScenario || this.isolatedDatabaseScenario || javaWorkflowScenario) && running) {
     await suite.stop();
