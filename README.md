@@ -2,14 +2,24 @@
 
 ## F1 betting service development
 
-The Java 17 / Spring Boot monorepository contains a betting backend and a
+The Java 25 / Spring Boot monorepository contains a betting backend and a
 separately runnable mock F1 service. For the supported API subset, fixtures,
 configuration, and known limitations, see [F1 betting service guide](docs/f1-betting.md).
-Build and run its tests from the root (the Gradle wrapper downloads Gradle on
-first use):
+Build from the root (the Gradle wrapper downloads Gradle on first use; Java 25
+is required):
 
 ```sh
 ./gradlew build
+```
+
+For safe local startup, shutdown, full-test, and smoke-test workflows, prefer
+the repository scripts documented in the guide:
+
+```sh
+./scripts/start-local.sh
+./scripts/test-all.sh
+./scripts/smoke-test.sh
+./scripts/stop-local.sh
 ```
 
 Start a local PostgreSQL database for the backend, for example:
@@ -44,10 +54,10 @@ ID 1 and ID 2 with EUR 100 each once, without resetting existing balances.
 The acceptance examples refer to those IDs as Alice and Bob; names are not
 stored on the user records. `POST /api/bets` accepts a quoted single bet;
 `POST /api/events/{id}/outcome` records a finished session's winning driver
-and settles its bets. To also run the opt-in PostgreSQL integration tests
-against a disposable database, set
-`TEST_DATABASE_URL` to its JDBC URL and optionally `TEST_DATABASE_USER` and
-`TEST_DATABASE_PASSWORD` (both default to `f1`) before running `./gradlew test`.
+and settles its bets. Use `./scripts/test-all.sh` for PostgreSQL integration
+tests; it targets only the retained `f1_betting_test` database and never
+`f1_betting`. See the service guide for dedicated smoke-data setup and the
+mutations that remain after a smoke run.
 
 An [OpenSpec](https://github.com/Fission-AI/OpenSpec) template for Intent-Driven Development using OpenCode, Codex CLI, GitHub Copilot CLI, and Claude Code with the `proposal -> specs -> design -> adr -> tasks` workflow and optional collaboration workflows.
 

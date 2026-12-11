@@ -1,6 +1,6 @@
 # F1 betting service guide
 
-This repository contains two independent Java 17 / Spring Boot 3.5.7 HTTP
+This repository contains two independent Java 25 / Spring Boot 3.5.7 HTTP
 applications: the betting backend and a mock F1 service. The backend owns
 quotes, users, bets, and outcomes in PostgreSQL. It obtains session and driver
 data from the mock over a configurable HTTP boundary. There is no frontend,
@@ -10,33 +10,35 @@ public deployment.
 
 ## Build and start locally
 
-Prerequisites: JDK 17, a running PostgreSQL server, and network access on the
-first Gradle build. Docker is optional if PostgreSQL is already available.
-From the repository root:
+Prerequisites: a JDK 25 available on `PATH` and through `JAVA_HOME`, Bash,
+Docker with a running daemon, and network access on first use of the Gradle
+wrapper and PostgreSQL image. From the repository root:
 
 ```sh
 ./gradlew build
-docker run --name f1-postgres -e POSTGRES_DB=f1_betting \
-  -e POSTGRES_USER=f1 -e POSTGRES_PASSWORD=f1 -p 5432:5432 -d postgres:16
+./scripts/start-local.sh
 ```
 
-In separate terminals:
+The startup script builds both services, starts or reuses its clearly owned
+PostgreSQL container, waits for PostgreSQL and both HTTP services to be ready,
+and leaves the Java services running after it exits. By default it uses the
+`f1-local-postgres` container, database `f1_betting`, PostgreSQL port 5432,
+backend port 8080, and mock port 8081. The backend needs PostgreSQL at startup
+for Flyway migrations; event discovery and first-time outcome validation also
+need the mock. An identical retry of a persisted outcome does not need the
+mock.
+
+Stop only resources owned by the local workflow with:
 
 ```sh
-./gradlew :mock-f1-service:bootRun
-./gradlew :backend:bootRun
+./scripts/stop-local.sh
 ```
 
-Alternatively, after `./gradlew build`, run
-`java -jar mock-f1-service/build/libs/mock-f1-service.jar` and
-`java -jar backend/build/libs/backend.jar`. The mock can run without the
-backend or PostgreSQL. The backend needs PostgreSQL at startup for Flyway
-migrations; discovery and first-time outcome validation also need the mock.
-An identical retry of a persisted outcome does not need the mock.
-
-To stop the example database use `docker stop f1-postgres`; restart it with
-`docker start f1-postgres`. Removing the container also removes its
-container-local data unless a volume was configured.
+This stops the owned backend, mock, and PostgreSQL container, but retains the
+container and its database contents. It does not remove a container or stop
+services it cannot verify as owned. Use the same startup configuration when
+stopping a custom environment; the owner record protects against accidentally
+stopping resources with mismatched settings.
 
 | Environment variable | Service | Default | Meaning |
 |---|---|---|---|
@@ -173,17 +175,99 @@ mock and deterministic-odds artifacts are separate from
 production JARs; see
 the [acceptance test guide](../acceptance-tests/README.md).
 
-## Tests and current limitations
+## Test workflow
 
-`./gradlew test` runs Java tests; PostgreSQL-backed tests are skipped unless
-`TEST_DATABASE_URL` is set. Against a **disposable** database, set that
-variable to a JDBC URL and optionally set `TEST_DATABASE_USER` and
-`TEST_DATABASE_PASSWORD` (both default to `f1`). Those tests create schemas,
-modify data, and some operate on the configured database's default schema; do
-not point them at a database containing data you need.
+Run all Java module tests, including the PostgreSQL integration tests, with:
 
-The acceptance project, commands, prerequisites, and HTML report location are
-documented in [acceptance-tests/README.md](../acceptance-tests/README.md).
+```sh
+./scripts/test-all.sh
+```
+
+By default this safely creates or reuses an owned Docker PostgreSQL container
+and runs tests against the separate `f1_betting_test` database. The database is
+retained after the tests. Never use `f1_betting` for tests. You can instead set
+`TEST_DATABASE_URL` to an already-running dedicated database whose name is
+exactly `f1_betting_test`; `TEST_DATABASE_USER` and `TEST_DATABASE_PASSWORD`
+default to `f1`. If that explicit database is unavailable, the script fails
+rather than provisioning or falling back to another database. The workflow
+removes `DATABASE_URL` before invoking Gradle and checks that both services
+produced test reports and all six PostgreSQL integration test classes ran.
+
+The acceptance suite is a separate JavaScript project. Install its locked
+dependencies and run it from `acceptance-tests/`:
+
+```sh
+cd acceptance-tests
+npm ci
+npm test
+```
+
+It uses uniquely named disposable `f1_acceptance` databases for scenario
+fixtures and writes `acceptance-tests/reports/cucumber-report.html`. See the
+[acceptance test guide](../acceptance-tests/README.md) for runtime details and
+other commands.
+
+## Smoke-test workflow and data
+
+The smoke script assumes both services and PostgreSQL are already running. It
+does not start or stop services, containers, or databases. It accepts only a
+loopback PostgreSQL connection to the dedicated `f1_betting_smoke` database
+(or the disposable `f1_acceptance` database used by acceptance tests), verifies
+the connected database identity and fresh smoke fixture, and refuses
+`f1_betting`, `f1_betting_test`, remote hosts, or a fixture that has already
+been used.
+
+For a manual local run, start an isolated smoke database and services using
+distinct resource names, ports, and workflow state from the default local
+environment:
+
+```sh
+export LOCAL_POSTGRES_CONTAINER=f1-betting-smoke-1
+export LOCAL_POSTGRES_DB=f1_betting_smoke
+export LOCAL_POSTGRES_PORT=55432
+export BACKEND_PORT=8082
+export MOCK_F1_PORT=8083
+export LOCAL_WORKFLOW_STATE_DIR="$HOME/.local/state/f1-local-workflow/f1-betting-smoke-1"
+export DATABASE_URL=jdbc:postgresql://127.0.0.1:55432/f1_betting_smoke
+./scripts/start-local.sh
+```
+
+Install the acceptance project's dependencies once (the smoke script uses its
+pinned PostgreSQL client library), then run the smoke test with the same
+database and service settings:
+
+```sh
+(cd acceptance-tests && npm ci)
+SMOKE_BACKEND_URL=http://127.0.0.1:8082 \
+SMOKE_MOCK_F1_URL=http://127.0.0.1:8083 \
+SMOKE_DATABASE_URL=jdbc:postgresql://127.0.0.1:55432/f1_betting_smoke \
+SMOKE_DATABASE_NAME=f1_betting_smoke \
+SMOKE_DATABASE_USER=f1 \
+SMOKE_DATABASE_PASSWORD=f1 \
+SMOKE_USER_ID=1 \
+SMOKE_EVENT_ID=101 \
+SMOKE_DRIVER_ID=11 \
+SMOKE_STAKE=1.00 \
+./scripts/smoke-test.sh
+./scripts/stop-local.sh
+```
+
+User IDs 1 and 2 are seeded with EUR 100 on a fresh database. Session `101` is
+a synthetic, already-finished race with drivers 11 and 22; the smoke workflow
+uses user 1, places EUR 1 on driver 11, and settles the event. Discovery
+persists market quotes; betting persists a bet and debits the stake; settlement
+persists the outcome, updates bet status, and credits the winning payout
+(including the stake). These changes remain in the dedicated database after
+the run. A second run against the same fixture is refused; provision a new,
+separately named dedicated smoke container/database for another run and retain
+the previous data if it is needed. The script never resets or deletes data.
+If a failure occurs after bet placement, inspect the dedicated database before
+reusing it because a pending bet or other partial mutation may remain.
+
+Keep the smoke database, state directory, and ports distinct from the ordinary
+`f1_betting` application database and from `f1_betting_test`. The default
+`start-local.sh` configuration is for local application development, not for
+smoke tests.
 
 Quote retention is not bounded. Pagination reads all upstream pages into
 memory, and no maximum page size smaller than the integer limit is enforced.

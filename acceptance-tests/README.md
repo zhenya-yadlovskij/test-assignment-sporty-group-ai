@@ -8,7 +8,7 @@ repository root unless otherwise noted.
 - Node.js and npm. The installed Cucumber version declares support for Node
   18, 20, 22, and 23 or later; use a supported Node release. Node 26 produced
   a Cucumber warning that it has not been tested with that version.
-- A JDK 17 installation available to Gradle, and `java` on `PATH`. The Gradle
+- A JDK 25 installation available to Gradle, and `java` on `PATH`. The Gradle
   wrapper builds both services; a separate Gradle installation is not needed.
 - Docker CLI and a running Docker daemon accessible to the current user. The
   suite uses the `postgres:16-alpine` image, pulling it if necessary, and needs
@@ -20,17 +20,15 @@ repository root unless otherwise noted.
 
 ```sh
 cd acceptance-tests
-npm install
+npm ci
 npm test
 ```
 
 `npm test` extracts the effective OpenSpec specifications and runs Cucumber.
 The effective suite includes active change specifications, excludes archived
 changes, and excludes source-of-truth scenarios superseded by active deltas.
-The current change's step definitions are incomplete: the last full
-run found 25 undefined scenarios and 99 undefined steps and exited nonzero.
-That is expected until the step definitions are implemented; startup, extraction,
-or other runtime errors are separate failures and should be investigated.
+A nonzero exit indicates a failed scenario, undefined step, or runner/runtime
+issue; inspect the Cucumber output and HTML report.
 
 At suite startup the hooks build the backend and mock F1 service. For ordinary
 scenarios, they start a uniquely named disposable PostgreSQL container, then
