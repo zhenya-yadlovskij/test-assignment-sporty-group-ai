@@ -185,7 +185,8 @@ Given('a required service cannot become ready', async function () {
   await writeComposeOverride(this, { unhealthyBackend: true });
 });
 
-When('a developer runs the Compose startup command', { timeout: composeTimeoutMs + 10_000 }, async function () {
+When(/^(?:a|the) developer runs the Compose startup command$/,
+  { timeout: composeTimeoutMs + 10_000 }, async function () {
   if (!this.composeCheckout) await prepareComposeCheckout(this);
   await startCompose(this);
 });
