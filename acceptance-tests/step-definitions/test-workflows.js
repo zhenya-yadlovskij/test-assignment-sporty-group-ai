@@ -620,6 +620,43 @@ When('a developer runs the full test script', { timeout: 910_000 }, async functi
 });
 
 Then('the script reports failure with a nonzero exit status', async function () {
+  if (this.smokeTestScriptResult) {
+    const result = this.smokeTestScriptResult;
+    assert.equal(result.timedOut, false, 'The smoke-test script must finish before its timeout');
+    assert.equal(result.signal, null, 'The smoke-test script must exit normally without a signal');
+    assert.ok(Number.isInteger(result.exitCode), 'The smoke-test script must report an integer exit status');
+    assert.ok(result.spawnError === null || result.spawnError.code === result.exitCode,
+      `The smoke-test script must spawn successfully rather than fail to launch: ${result.spawnError?.message ?? ''}`);
+    assert.notEqual(result.exitCode, 0, 'The unavailable service must produce a nonzero exit status');
+
+    const output = `${result.stdout}\n${result.stderr}`;
+    for (const stage of ['FAIL discovery', 'SKIP single-bet', 'SKIP settlement']) {
+      const stageLines = output.split(/\r?\n/).filter((line) =>
+        new RegExp(`^${stage.replace(' ', '\\s+')}(?:\\s|:|$)`).test(line));
+      assert.equal(stageLines.length, 1,
+        `The unavailable-service smoke run must report exactly one ${stage} line; output: ${output}`);
+    }
+
+    const configuration = this.smokeTestConfiguration;
+    const data = this.smokeTestData;
+    assert.ok(configuration && data, 'The unavailable-service Given must establish configuration and data');
+    assert.equal(configuration.database.database, expectedSmokeDatabase,
+      `Smoke-test state may be inspected only in ${expectedSmokeDatabase}`);
+    const databaseIdentity = await inspectDatabase(configuration.database);
+    assert.equal(databaseIdentity.database, expectedSmokeDatabase,
+      `PostgreSQL must confirm the disposable ${expectedSmokeDatabase} database`);
+    const state = await readSettlementState(configuration.database);
+    const user = state.users.find((candidate) => Number(candidate.id) === data.userId);
+    assert.ok(user, `Seeded smoke-test user ${data.userId} must still exist`);
+    assert.equal(BigInt(user.balance_cents), data.balanceBeforeCents,
+      'The unavailable-service smoke run must not change the seeded user balance');
+    assert.equal(state.bets.some((bet) => String(bet.event_id) === String(data.eventId)), false,
+      `The unavailable-service smoke run must not create a bet for event ${data.eventId}`);
+    assert.equal(state.outcomes.some((outcome) => String(outcome.event_id) === String(data.eventId)), false,
+      `The unavailable-service smoke run must not create an outcome for event ${data.eventId}`);
+    return;
+  }
+
   const fixture = this.intentionalFailureFixture;
   assert.ok(fixture, 'The intentional-failure Given must create its unique test fixture');
 
