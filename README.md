@@ -22,6 +22,28 @@ the repository scripts documented in the guide:
 ./scripts/stop-local.sh
 ```
 
+### Start the full stack with Docker Compose
+
+Docker with Compose support is an additional local workflow; it does not replace
+the scripts or independent service startup below. No host JDK or Gradle
+installation is needed. From the repository root, with ports 8080 and 8081
+available, run:
+
+```sh
+docker compose up --build --wait
+```
+
+The backend is available at <http://localhost:8080> and the mock F1 service at
+<http://localhost:8081>. PostgreSQL is available only to the Compose network and
+does not publish a host port. Rerun the same command after source edits to build
+and start the current checkout, including uncommitted changes. Inspect service
+output with `docker compose logs -f backend mock-f1 postgres`.
+
+Stop the stack with `docker compose down`. This preserves its project-scoped
+PostgreSQL volume for the next startup with the same Compose project name.
+`docker compose down --volumes` also removes that volume and its development
+data.
+
 Start a local PostgreSQL database for the backend, for example:
 
 ```sh

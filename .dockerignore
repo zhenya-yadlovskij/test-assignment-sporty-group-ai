@@ -1,0 +1,9 @@
+.git
+.gradle
+**/.gradle
+**/build
+**/bin
+**/out
+acceptance-tests
+node_modules
+**/node_modules

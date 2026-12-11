@@ -53,16 +53,22 @@ Before({ timeout: 300_000 }, async function ({ pickle }) {
   const isolatedSmokeScenario =
     ['Run smoke scenarios', 'Report unavailable services'].includes(pickle.name) &&
     pickle.uri.endsWith('/local-service-workflows/spec.feature');
+  const composeStartupScenario =
+    ['Start the full stack from a fresh checkout', 'Report a startup failure',
+      'Retain data across Compose shutdown'].includes(pickle.name) &&
+    pickle.uri.endsWith('/local-service-workflows/spec.feature');
+  this.composeStartupScenario = composeStartupScenario;
   this.isolatedDatabaseScenario =
     isolatedQuoteScenario || isolatedSeedScenario || isolatedErrorScenario || isolatedOutcomeScenario || isolatedSmokeScenario;
 
-  if ((independentMockScenario || configureBackendScenario || this.isolatedDatabaseScenario || javaWorkflowScenario) && running) {
+  if ((independentMockScenario || configureBackendScenario || this.isolatedDatabaseScenario || javaWorkflowScenario ||
+    composeStartupScenario) && running) {
     await suite.stop();
     running = false;
     delete process.env.ACCEPTANCE_BACKEND_URL;
     delete process.env.ACCEPTANCE_MOCK_F1_URL;
   }
-  if (!independentMockScenario && !javaWorkflowScenario && !running) {
+  if (!composeStartupScenario && !independentMockScenario && !javaWorkflowScenario && !running) {
     const { backendUrl, mockUrl } = await suite.start({
       startBackend: !configureBackendScenario,
       deterministicOdds: deterministicOddsScenario,
@@ -74,7 +80,7 @@ Before({ timeout: 300_000 }, async function ({ pickle }) {
     if (backendUrl) process.env.ACCEPTANCE_BACKEND_URL = backendUrl;
     process.env.ACCEPTANCE_MOCK_F1_URL = mockUrl;
   }
-  if (!independentMockScenario && !javaWorkflowScenario) {
+  if (!composeStartupScenario && !independentMockScenario && !javaWorkflowScenario) {
     if (!configureBackendScenario && !suite.backendUrl) {
       await suite.startBackend(suite.mockUrl);
     }
@@ -102,6 +108,7 @@ Before({ timeout: 300_000 }, async function ({ pickle }) {
 });
 
 After({ timeout: 60_000 }, async function () {
+  if (this.composeStartupScenario) return;
   if (!this.mockProxy && !this.isolatedDatabaseScenario && !this.javaWorkflowScenario) return;
   try {
     await suite.stop();

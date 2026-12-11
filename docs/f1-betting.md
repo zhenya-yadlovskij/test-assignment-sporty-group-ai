@@ -53,6 +53,43 @@ These database credentials are local-development examples, not production
 secrets. Spring Boot configuration and command-line overrides also apply. The
 backend HTTP adapter currently uses two-second connection and read timeouts.
 
+## Docker Compose workflow
+
+Docker Compose is an additional way to run the full stack; the shell scripts
+and the independent Gradle service commands remain available. This workflow
+builds the Java 25 service artifacts inside Docker, so a host JDK and Gradle are
+not required. Docker with the Compose plugin and network access for the first
+image and dependency downloads are prerequisites. Ports 8080 and 8081 must be
+available; stop a shell-started stack or other process using either port before
+starting Compose with its defaults.
+
+From the repository root, start the services and wait for their readiness:
+
+```sh
+docker compose up --build --wait
+```
+
+The backend is available at <http://localhost:8080> and the mock F1 service at
+<http://localhost:8081>. Compose publishes those HTTP ports on loopback only.
+PostgreSQL 16 is reachable by the services at `postgres:5432` on the Compose
+network and has no published host port. The backend uses the mock at
+`http://mock-f1:8081` and the Compose database `f1_betting`.
+
+Rerun `docker compose up --build --wait` after editing source. Docker rebuilds
+the Java services from the current checkout, including uncommitted changes,
+while reusing valid build cache. It does not fetch Git changes or watch files for
+live reload. To inspect startup or runtime diagnostics, use:
+
+```sh
+docker compose logs -f backend mock-f1 postgres
+```
+
+Stop the stack with `docker compose down`. Ordinary shutdown preserves the
+Compose project's named PostgreSQL volume and its data for a later startup with
+the same project name. `docker compose down --volumes` removes that volume and
+its development data. The Compose database is separate from the shell
+workflow's PostgreSQL container and test databases.
+
 Flyway seeds registered user IDs **1** and **2** with EUR 100 each on their
 initial migration. Restarting the backend does not reset balances; the second
 seed migration also leaves a pre-existing ID 2 untouched. The database stores
