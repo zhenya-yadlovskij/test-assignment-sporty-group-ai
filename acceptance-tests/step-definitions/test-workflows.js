@@ -696,6 +696,59 @@ Then('the script reports failure with a nonzero exit status', async function () 
     `The JUnit testcase for ${fixture.className} must record a failure containing ${fixture.failureMarker}`);
 });
 
+Then('it does not start the service', async function () {
+  const suite = this.runtimeSuite;
+  const beforeAction = this.smokeServiceAvailabilityBeforeAction;
+  const configuration = this.smokeTestConfiguration;
+  assert.ok(suite,
+    'The service check must use the lifecycle-owned runtime suite');
+  assert.ok(beforeAction && configuration,
+    'The unavailable-service Given must record the owned children and service configuration');
+  assert.ok(Array.isArray(suite.children),
+    'The runtime suite must expose its lifecycle-owned service children');
+  assert.equal(suite.backendUrl, configuration.backendUrl,
+    'The runtime suite must still own the configured backend endpoint');
+  assert.equal(suite.mockUrl, configuration.mockUrl,
+    'The runtime suite must still own the configured mock endpoint');
+  assert.deepEqual(suite.database, configuration.database,
+    'The runtime suite must still own the configured disposable database');
+  assert.equal(configuration.database.database, expectedSmokeDatabase,
+    `The service check may inspect only the disposable ${expectedSmokeDatabase} database`);
+
+  const childPidsAfter = suite.children.map(({ pid }) => pid);
+  assert.deepEqual(childPidsAfter, beforeAction.childPids,
+    'The script must not add or replace any lifecycle-managed Java service child');
+
+  const backend = suite.children.find(({ pid }) => pid === beforeAction.services.backend.pid);
+  const mockF1 = suite.children.find(({ pid }) => pid === beforeAction.services.mockF1.pid);
+  assert.ok(backend, 'The originally owned backend child must remain in the runtime suite');
+  assert.ok(mockF1, 'The originally owned mock child must remain tracked by the runtime suite');
+  assert.equal(backend.exitCode, null, 'The original backend child must remain alive');
+  assert.equal(backend.signalCode, null, 'The original backend child must remain unsignaled');
+  assert.ok(mockF1.exitCode !== null || mockF1.signalCode !== null,
+    'The original mock child must remain exited; the script must not restart it');
+
+  await assert.rejects(
+    new MockF1Service(configuration.mockUrl).checkEndpoint(),
+    'The configured mock endpoint must remain unreachable after the script runs',
+  );
+
+  const databaseIdentity = await inspectDatabase(configuration.database);
+  assert.equal(databaseIdentity.database, expectedSmokeDatabase,
+    `PostgreSQL must confirm the disposable ${expectedSmokeDatabase} database`);
+  assert.deepEqual(databaseIdentity, beforeAction.databaseIdentity,
+    'The smoke-test database identity must remain unchanged');
+
+  this.smokeServiceAvailabilityEvidence = {
+    childPidsBefore: beforeAction.childPids,
+    childPidsAfter,
+    mockEndpoint: configuration.mockUrl,
+    mockEndpointReachable: false,
+    databaseIdentity,
+  };
+  console.log(`[service availability] ${JSON.stringify(this.smokeServiceAvailabilityEvidence)}`);
+});
+
 Then('all tests including integration tests are executed', async function () {
   const result = this.fullTestScriptResult;
   assert.ok(result, 'The full test script When must capture its process result');

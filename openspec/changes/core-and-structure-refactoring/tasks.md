@@ -56,7 +56,7 @@ For each pending step, use the existing acceptance runner: establish the failing
 - [x] 4.17 Unavailable service: implement the missing-service setup step — red → green → commit.
 - [x] 4.18 Unavailable service: implement the smoke-script action step — red → green → commit.
 - [x] 4.19 Unavailable service: implement nonzero failure reporting — red → green → commit.
-- [ ] 4.20 Unavailable service: assert that smoke tests do not start services — red → green → commit.
+- [x] 4.20 Unavailable service: assert that smoke tests do not start services — red → green → commit.
 
 ## 5. Completion
 
