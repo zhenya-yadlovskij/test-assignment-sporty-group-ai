@@ -63,7 +63,7 @@ Then the original quote remains usable for driver 11 in that session until settl
 ```gherkin
 Given two historical OpenF1 sessions have different participating drivers
 When a user lists both OpenF1 sessions
-Then each market shows only that session's drivers with their full names and driver numbers
+Then the OpenF1 markets match each session's full-name and driver-number roster
 And every OpenF1 driver offer has a quote identifier and odds of 2, 3, or 4
 ```
 
