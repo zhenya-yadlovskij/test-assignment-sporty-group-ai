@@ -37,6 +37,15 @@ Before({ timeout: 300_000 }, async function ({ pickle }) {
   const threeSessionScenario =
     pickle.name === 'Mock service collection pagination' &&
     pickle.uri.endsWith('/strapi-rest-api-contract/spec.feature');
+  const openF1ConfiguredScenario =
+    ['Discover historical OpenF1 sessions', 'Selected OpenF1 source cannot supply the listing',
+      'OpenF1 markets use the roster of each session', 'OpenF1 has no participants for a listed session',
+      'OpenF1 roster is unavailable'].includes(pickle.name) &&
+    pickle.uri.endsWith('/f1-session-discovery/spec.feature');
+  const openF1OutcomeScenario =
+    ['Validate the winner of a historical OpenF1 session',
+      'Reject a driver from a different OpenF1 session'].includes(pickle.name) &&
+    pickle.uri.endsWith('/session-outcome-settlement/spec.feature');
   const isolatedSeedScenario =
     ['Seeded user places a bet', 'Unknown user', 'Accepted bet retains quoted odds', 'Reject invalid stakes',
       'Reject mismatched quote', 'Concurrent bets cannot overspend', 'Bet on an unsettled past session',
@@ -48,7 +57,8 @@ Before({ timeout: 300_000 }, async function ({ pickle }) {
   const isolatedOutcomeScenario =
     ['Finished session with a participating winner', 'Reject invalid outcomes', 'Reject an unknown session',
       'Resolve winning and losing bets', 'Repeat an outcome', 'Conflicting outcome',
-      'Concurrent outcome submissions'].includes(pickle.name) &&
+      'Concurrent outcome submissions', 'Validate the winner of a historical OpenF1 session',
+      'Reject a driver from a different OpenF1 session'].includes(pickle.name) &&
     pickle.uri.endsWith('/session-outcome-settlement/spec.feature');
   const isolatedSmokeScenario =
     ['Run smoke scenarios', 'Report unavailable services'].includes(pickle.name) &&
@@ -59,7 +69,8 @@ Before({ timeout: 300_000 }, async function ({ pickle }) {
     pickle.uri.endsWith('/local-service-workflows/spec.feature');
   this.composeStartupScenario = composeStartupScenario;
   this.isolatedDatabaseScenario =
-    isolatedQuoteScenario || isolatedSeedScenario || isolatedErrorScenario || isolatedOutcomeScenario || isolatedSmokeScenario;
+    isolatedQuoteScenario || isolatedSeedScenario || isolatedErrorScenario || isolatedOutcomeScenario ||
+    isolatedSmokeScenario || openF1ConfiguredScenario || openF1OutcomeScenario;
 
   if ((independentMockScenario || configureBackendScenario || this.isolatedDatabaseScenario || javaWorkflowScenario ||
     composeStartupScenario) && running) {
@@ -70,21 +81,22 @@ Before({ timeout: 300_000 }, async function ({ pickle }) {
   }
   if (!composeStartupScenario && !independentMockScenario && !javaWorkflowScenario && !running) {
     const { backendUrl, mockUrl } = await suite.start({
-      startBackend: !configureBackendScenario,
       deterministicOdds: deterministicOddsScenario,
       pastSessionFixture: pastSessionScenario,
       unfinishedSessionFixture: unfinishedOutcomeScenario,
       threeSessionFixture: threeSessionScenario,
+      startBackend: !configureBackendScenario && !openF1ConfiguredScenario && !openF1OutcomeScenario,
     });
     running = true;
     if (backendUrl) process.env.ACCEPTANCE_BACKEND_URL = backendUrl;
     process.env.ACCEPTANCE_MOCK_F1_URL = mockUrl;
   }
   if (!composeStartupScenario && !independentMockScenario && !javaWorkflowScenario) {
-    if (!configureBackendScenario && !suite.backendUrl) {
+    if (!configureBackendScenario && !openF1ConfiguredScenario && !openF1OutcomeScenario && !suite.backendUrl) {
       await suite.startBackend(suite.mockUrl);
     }
-    if (!configureBackendScenario) process.env.ACCEPTANCE_BACKEND_URL = suite.backendUrl;
+    if (!configureBackendScenario && !openF1ConfiguredScenario && !openF1OutcomeScenario)
+      process.env.ACCEPTANCE_BACKEND_URL = suite.backendUrl;
     this.backendDatabase = suite.database;
     this.runtimeSuite = suite;
     if (pastSessionScenario) {

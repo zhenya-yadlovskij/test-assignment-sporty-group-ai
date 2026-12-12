@@ -47,11 +47,40 @@ stopping resources with mismatched settings.
 | `DATABASE_URL` | backend | `jdbc:postgresql://localhost:5432/f1_betting` | JDBC URL |
 | `DATABASE_USER` | backend | `f1` | PostgreSQL user |
 | `DATABASE_PASSWORD` | backend | `f1` | PostgreSQL password |
+| `F1_SOURCE` | backend | `mock` | Session source: `mock` or `openf1` |
 | `F1_SERVICE_URL` | backend | `http://localhost:8081` | Mock F1 HTTP base URL |
+| `OPENF1_BASE_URL` | backend | `https://api.openf1.org` | OpenF1 API base URL |
 
 These database credentials are local-development examples, not production
 secrets. Spring Boot configuration and command-line overrides also apply. The
 backend HTTP adapter currently uses two-second connection and read timeouts.
+
+### Historical OpenF1 source
+
+The backend uses the offline mock by default. To select OpenF1, start the
+backend with `F1_SOURCE=openf1`; this replaces the source for both event
+discovery and first-time outcome validation. OpenF1 mode requires network access
+to the configured provider and only exposes sessions at least 30 minutes after
+their end time. It does not fall back to mock data if OpenF1 is unavailable.
+Use a filtered request to limit upstream work and stay within the provider's
+free-tier request limits. For example, with the backend running in OpenF1 mode:
+
+```sh
+F1_SOURCE=openf1 ./gradlew :backend:bootRun
+
+curl -sS -G 'http://localhost:8080/api/events' \
+  --data-urlencode 'filters[sessionType][$eq]=race' \
+  --data-urlencode 'filters[year][$eq]=2023' \
+  --data-urlencode 'filters[country][$eq]=Belgium'
+```
+
+The response uses source-specific event IDs such as `openf1-<session_key>`.
+To return to the offline mock workflow, restart the backend without the
+override (or set `F1_SOURCE=mock`) and ensure the mock service is running:
+
+```sh
+F1_SOURCE=mock ./gradlew :backend:bootRun
+```
 
 ## Docker Compose workflow
 

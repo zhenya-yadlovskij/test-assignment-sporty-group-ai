@@ -2,8 +2,6 @@ package com.example.betting.clients;
 
 import com.example.betting.exceptions.UnknownSessionException;
 
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClientException;
@@ -11,11 +9,10 @@ import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import java.time.Duration;
 import java.util.ArrayList;
 
-@Component
 public class HttpF1SessionClient implements F1SessionClient {
     private final RestClient client;
 
-    public HttpF1SessionClient(@Value("${f1.service.base-url}") String baseUrl) {
+    public HttpF1SessionClient(String baseUrl) {
         var factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(Duration.ofSeconds(2));
         factory.setReadTimeout(Duration.ofSeconds(2));

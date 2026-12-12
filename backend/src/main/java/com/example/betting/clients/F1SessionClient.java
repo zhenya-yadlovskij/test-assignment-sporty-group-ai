@@ -6,6 +6,10 @@ public interface F1SessionClient {
     SessionCollection sessions();
     Session session(String id);
 
+    default List<Session> hydrateParticipants(List<Session> sessions) {
+        return sessions;
+    }
+
     record Participant(String name, Integer number) {}
     record Session(String id, String endTime, String sessionType, Integer year, String country,
                    List<Participant> participants) {}

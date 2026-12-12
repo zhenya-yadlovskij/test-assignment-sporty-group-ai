@@ -65,7 +65,8 @@ public class EventController implements EventsApi {
         int from = (int) Math.min(start, total);
         int to = (int) Math.min(start + pageSize, total);
         var meta = new F1SessionClient.Meta(new F1SessionClient.Pagination(page, pageSize, pageCount, total));
-        var apiEvents = filtered.subList(from, to).stream().map(session -> {
+        var pageSessions = sessions.hydrateParticipants(filtered.subList(from, to));
+        var apiEvents = pageSessions.stream().map(session -> {
             var event = new com.example.betting.generated.dto.Event();
             event.setId(session.id());
             event.setEndTime(session.endTime());

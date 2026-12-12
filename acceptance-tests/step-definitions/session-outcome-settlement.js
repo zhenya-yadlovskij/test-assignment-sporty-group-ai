@@ -238,6 +238,22 @@ When('an outcome is submitted for session {int} with winner {int}', { timeout: 1
   await submitOutcome.call(this, sessionId, winnerDriverId);
 });
 
+When('an outcome is submitted for that OpenF1 session with winner {int}', { timeout: 15_000 }, async function (winnerDriverId) {
+  const endpoint = process.env.ACCEPTANCE_BACKEND_URL;
+  assert.ok(this.isolatedDatabaseScenario && this.backendDatabase && endpoint && this.openF1OutcomeSessionKey != null,
+    'Isolated services and an OpenF1 target session are required');
+
+  const collectionResponse = await new BettingBackend(endpoint).sessionCollection();
+  assert.equal(collectionResponse.status, 200, 'OpenF1 session discovery must succeed');
+  const collectionBody = await collectionResponse.json();
+  assert.ok(Array.isArray(collectionBody.data), 'OpenF1 session discovery must return a session array');
+  const expectedSessionId = `openf1-${this.openF1OutcomeSessionKey}`;
+  const matches = collectionBody.data.filter((session) => session.id === expectedSessionId);
+  assert.equal(matches.length, 1, `Backend discovery must return exactly one target session ${expectedSessionId}`);
+
+  await submitOutcome.call(this, matches[0].id, winnerDriverId);
+});
+
 When('the outcome for session {int} is submitted again with winner {int}', { timeout: 15_000 }, async function (sessionId, winnerDriverId) {
   assert.ok(this.settledState, 'Previously settled state must be available');
   const outcome = this.settledState.outcomes.find((item) => item.event_id === String(sessionId));
@@ -426,12 +442,23 @@ Then('the outcome is rejected', { timeout: 10_000 }, async function () {
         message: 'Event already settled with a different winner',
         details: {},
       }
-    : this.expectedOutcomeStatus === 404
-      ? { status: 404, name: 'NotFoundError', message: 'Unknown session', details: {} }
-      : { status: 400, name: 'ValidationError', message: 'Event has not finished', details: {} };
+      : this.expectedOutcomeStatus === 404
+        ? { status: 404, name: 'NotFoundError', message: 'Unknown session', details: {} }
+        : {
+            status: 400,
+            name: 'ValidationError',
+            message: this.expectedOutcomeErrorMessage ?? 'Event has not finished',
+            details: {},
+          };
   assert.deepEqual(body.error, expectedError);
   assert.deepEqual(await readSettlementState(this.backendDatabase), this.outcomeBeforeState,
     'Rejected outcome must not change users, bets, or outcomes');
+});
+
+Then('that OpenF1 session remains unsettled', { timeout: 10_000 }, async function () {
+  assert.ok(this.outcomeRequest && this.backendDatabase, 'Outcome request and isolated database must be available');
+  assert.equal(await isSessionSettled(this.backendDatabase, this.outcomeRequest.sessionId), false,
+    `Session ${this.outcomeRequest.sessionId} must remain unsettled`);
 });
 
 Then('the recorded winner remains {int}', { timeout: 10_000 }, async function (winnerDriverId) {
